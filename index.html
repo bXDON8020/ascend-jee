@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-accent="emerald">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="description" content="ASCEND — Prepare with Purpose. Rise with Performance. Offline-first, cloud-synced JEE Main preparation system." />
+  <title>ASCEND — JEE Preparation & Performance</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+  <!-- Supabase JS v2 (loads when online; app runs fully offline when unavailable) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">A</div>
+        <div>
+          <h1>ASCEND</h1>
+          <small>Prepare with Purpose. Rise with Performance.</small>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="desktopNav">
+        <button class="nav-btn active" data-view="dashboard">🏠 Dashboard</button>
+        <button class="nav-btn" data-view="chapters">🗺️ Chapter Map</button>
+        <button class="nav-btn" data-view="lecture">🎬 Lecture</button>
+        <button class="nav-btn" data-view="arena">⚔️ PYQ & Boss Arena</button>
+        <button class="nav-btn" data-view="study">📘 Chapter Study</button>
+        <button class="nav-btn" data-view="revision">🔁 Revision Arena</button>
+        <button class="nav-btn" data-view="mocks">📝 JEE Main Mock Tests</button>
+        <button class="nav-btn" data-view="stats">📊 Statistics</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sync-pill" id="openCloudModalBtn" title="Manage Google Login & Cloud Sync">
+          <span class="row" style="gap:7px">
+            <span class="sync-dot" id="syncDot"></span>
+            <span id="syncLabel">Saved locally</span>
+          </span>
+          <span class="muted">☁️</span>
+        </div>
+        <div class="row" style="gap:6px">
+          <button class="btn btn-secondary btn-sm" style="flex:1" id="themeToggleBtn">☀️ Light</button>
+          <button class="btn btn-secondary btn-sm" style="flex:1" id="installPwaBtn" hidden>📲 Install</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <header class="topbar">
+        <div class="active-chapter-bar" id="activeChapterBar"></div>
+        <div class="row">
+          <button class="btn btn-secondary btn-sm" id="topCloudBtn">☁️ Cloud Sync</button>
+          <span class="badge" id="topCampaignBadge">Campaign</span>
+        </div>
+      </header>
+
+      <div id="viewContainer"></div>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav" aria-label="Mobile navigation">
+    <button data-view="dashboard" class="active"><span>🏠</span><span>Home</span></button>
+    <button data-view="chapters"><span>🗺️</span><span>Map</span></button>
+    <button data-view="lecture"><span>🎬</span><span>Lecture</span></button>
+    <button data-view="arena"><span>⚔️</span><span>Arena</span></button>
+    <button id="mobileMoreBtn"><span>☰</span><span>More</span></button>
+  </nav>
+
+  <div class="mobile-more-sheet" id="mobileMoreSheet" hidden>
+    <button class="btn btn-secondary" data-view="study">📘 Chapter Study</button>
+    <button class="btn btn-secondary" data-view="revision">🔁 Revision Arena</button>
+    <button class="btn btn-secondary" data-view="mocks">📝 Mock Tests</button>
+    <button class="btn btn-secondary" data-view="stats">📊 Statistics</button>
+    <button class="btn btn-secondary" id="mobileCloudBtn">☁️ Cloud & Sync</button>
+    <button class="btn btn-secondary" id="mobileThemeBtn">🌓 Theme</button>
+  </div>
+
+  <!-- Cloud Sync & Auth Modal -->
+  <div class="modal-backdrop" id="cloudModal" hidden>
+    <div class="modal-card">
+      <div class="panel-header">
+        <h2>☁️ Cloud Sync & Google Login</h2>
+        <button class="btn btn-secondary btn-sm" id="closeCloudModalBtn">✕</button>
+      </div>
+      <div id="cloudModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Conflict Resolution Modal -->
+  <div class="modal-backdrop" id="conflictModal" hidden>
+    <div class="modal-card">
+      <h2>⚠️ Sync Conflict Detected</h2>
+      <p class="muted small">Both this device and your cloud account have study progress. Choose which copy to keep (we recommend exporting a local backup first).</p>
+      <div id="conflictDetails" class="panel mt-1 mb-2" style="padding:12px"></div>
+      <div class="row">
+        <button class="btn" id="keepCloudBtn" style="flex:1">Use Cloud Data</button>
+        <button class="btn btn-secondary" id="keepLocalBtn" style="flex:1">Upload This Device</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

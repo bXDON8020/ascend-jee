@@ -652,8 +652,39 @@ function renderChapterMap(el) {
   });
 }
 
-// --- 3. LECTURE (No lecture-title field; H/M/S + checkpoint intervals + partial final checkpoint) ---
+// --- 3. LECTURE (Embedded YouTube Player + Auto-Tick + Cumulative Timestamps) ---
+let ytPlayer = null;
+let ytPollInterval = null;
+
+function stopYtTracker() {
+  clearInterval(ytPollInterval);
+  ytPollInterval = null;
+  if (ytPlayer && typeof ytPlayer.destroy === 'function') {
+    try { ytPlayer.destroy(); } catch {}
+  }
+  ytPlayer = null;
+}
+
+function extractYtId(url = '') {
+  const m = String(url).match(/(?:youtube\.com\/(?:watch\?v=|live\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+function loadYtApi() {
+  return new Promise((resolve) => {
+    if (window.YT && window.YT.Player) return resolve();
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { prev?.(); resolve(); };
+    if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(s);
+    }
+  });
+}
+
 function renderLecture(el) {
+  stopYtTracker();
   const ch = getChapter(state.activeChapterId);
   const lec = state.lectures[ch.id] || null;
   const doneSec = lec ? lec.checkpoints.filter((c) => c.done).reduce((s, c) => s + c.durSec, 0) : 0;
@@ -662,15 +693,32 @@ function renderLecture(el) {
   const totalCnt = lec ? lec.checkpoints.length : 0;
   const pct = lec && lec.totalSec > 0 ? Math.min(100, Math.round((doneSec / lec.totalSec) * 100)) : 0;
 
+  let cumSec = 0;
+  const cpWithCum = lec ? lec.checkpoints.map((cp) => {
+    cumSec += cp.durSec;
+    return { ...cp, endSec: cumSec };
+  }) : [];
+
   el.innerHTML = `
     <section class="panel">
       <div class="panel-header">
         <div>
           <h2>Lecture — ${esc(ch.name)}</h2>
-          <div class="muted small">${esc(ch.subject)} · ${esc(ch.priority)} · Automatically loaded from active chapter</div>
+          <div class="muted small">${esc(ch.subject)} · ${esc(ch.priority)} · Auto-ticks checkpoints while playing</div>
         </div>
         <button class="btn btn-secondary btn-sm" id="lecNextArena">Move to PYQ & Boss Arena →</button>
       </div>
+
+      <div class="row mb-2">
+        <input type="text" id="lecYtUrl" placeholder="Paste YouTube lecture link (optional)..." value="${esc(lec?.ytUrl || '')}" style="flex:1" />
+        <button class="btn btn-secondary" id="loadYtBtn">▶ Load Video</button>
+      </div>
+
+      ${lec?.ytId ? `
+        <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:12px;margin-bottom:16px;border:1px solid var(--border);background:#000">
+          <div id="ytPlayerMount" style="position:absolute;top:0;left:0;width:100%;height:100%"></div>
+        </div>
+      ` : ''}
 
       <div class="grid-4 mb-2">
         <label class="field">Hours<input type="number" id="lecH" min="0" max="50" value="${lec ? Math.floor(lec.totalSec / 3600) : 1}" /></label>
@@ -678,10 +726,10 @@ function renderLecture(el) {
         <label class="field">Seconds<input type="number" id="lecS" min="0" max="59" value="${lec ? lec.totalSec % 60 : 0}" /></label>
         <label class="field">Checkpoint Interval
           <select id="lecInt">
-            <option value="10">10 minutes</option>
-            <option value="15">15 minutes</option>
-            <option value="20" selected>20 minutes</option>
-            <option value="25">25 minutes</option>
+            <option value="10" ${lec?.intervalMin === 10 ? 'selected' : ''}>10 minutes</option>
+            <option value="15" ${lec?.intervalMin === 15 ? 'selected' : ''}>15 minutes</option>
+            <option value="20" ${!lec || lec.intervalMin === 20 ? 'selected' : ''}>20 minutes</option>
+            <option value="25" ${lec?.intervalMin === 25 ? 'selected' : ''}>25 minutes</option>
             <option value="custom">Custom (min)</option>
           </select>
         </label>
@@ -700,12 +748,13 @@ function renderLecture(el) {
         </div>
         <div class="progress-bar mb-2"><span style="width:${pct}%"></span></div>
         <div>
-          ${lec.checkpoints.map((cp, idx) => `
+          ${cpWithCum.map((cp, idx) => `
             <div class="row space-between" style="padding:11px 13px;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;margin-bottom:8px">
               <label class="row" style="gap:10px;cursor:pointer">
                 <input type="checkbox" data-cp-id="${cp.id}" ${cp.done ? 'checked' : ''} style="transform:scale(1.2)" />
                 <span>
-                  <strong>Checkpoint ${idx + 1}</strong> · ${fmtTime(cp.durSec)}
+                  <strong>Checkpoint ${idx + 1}</strong> · <span style="color:var(--accent)">${fmtTime(cp.endSec)}</span>
+                  <span class="muted small">(${fmtTime(cp.durSec)})</span>
                   ${cp.isPartial ? '<span class="badge time">Final partial</span>' : ''}
                 </span>
               </label>
@@ -713,14 +762,23 @@ function renderLecture(el) {
             </div>
           `).join('')}
         </div>
-      ` : '<p class="muted small">Enter your lecture duration above and click Generate Checkpoints to divide it cleanly.</p>'}
+      ` : '<p class="muted small">Paste a YouTube link or enter lecture duration above to generate checkpoints.</p>'}
     </section>
   `;
 
-  el.querySelector('#lecNextArena').onclick = () => setView('arena');
+  el.querySelector('#lecNextArena').onclick = () => { stopYtTracker(); setView('arena'); };
   const intSel = el.querySelector('#lecInt');
   const custIn = el.querySelector('#lecCustomMin');
   intSel.onchange = () => { custIn.hidden = intSel.value !== 'custom'; };
+
+  el.querySelector('#loadYtBtn').onclick = () => {
+    const rawUrl = el.querySelector('#lecYtUrl').value.trim();
+    const ytId = extractYtId(rawUrl);
+    if (!ytId) return showToast('Invalid YouTube link. Paste a standard YouTube URL.');
+    state.lectures[ch.id] = { ...(state.lectures[ch.id] || { totalSec: 0, intervalMin: 20, checkpoints: [] }), ytUrl: rawUrl, ytId };
+    commitState();
+    renderLecture(el);
+  };
 
   el.querySelector('#genCheckpointsBtn').onclick = () => {
     const h = Math.max(0, +el.querySelector('#lecH').value || 0);
@@ -746,7 +804,8 @@ function renderLecture(el) {
       rem -= dur;
       idx++;
     }
-    state.lectures[ch.id] = { totalSec, intervalMin, checkpoints };
+    const existing = state.lectures[ch.id] || {};
+    state.lectures[ch.id] = { ...existing, totalSec, intervalMin, checkpoints };
     commitState();
     renderLecture(el);
     showToast(`Generated ${checkpoints.length} checkpoints for ${ch.name}.`);
@@ -767,8 +826,62 @@ function renderLecture(el) {
       renderLecture(el);
     };
   });
-}
 
+  // Mount YouTube Player & Auto-Tick Loop
+  if (lec?.ytId) {
+    loadYtApi().then(() => {
+      const mount = document.getElementById('ytPlayerMount');
+      if (!mount) return;
+      ytPlayer = new window.YT.Player('ytPlayerMount', {
+        videoId: lec.ytId,
+        playerVars: { rel: 0, modestbranding: 1 },
+        events: {
+          onReady: (e) => {
+            const dur = Math.floor(e.target.getDuration() || 0);
+            if (dur > 0 && (!lec.totalSec || !lec.checkpoints.length)) {
+              el.querySelector('#lecH').value = Math.floor(dur / 3600);
+              el.querySelector('#lecM').value = Math.floor((dur % 3600) / 60);
+              el.querySelector('#lecS').value = dur % 60;
+              showToast('Video duration detected! Click Generate Checkpoints.');
+            }
+          },
+          onStateChange: (e) => {
+            clearInterval(ytPollInterval);
+            if (e.data === window.YT.PlayerState.PLAYING) {
+              ytPollInterval = setInterval(() => {
+                if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
+                const cur = ytPlayer.getCurrentTime();
+                const currentLec = state.lectures[ch.id];
+                if (!currentLec?.checkpoints?.length) return;
+                let running = 0;
+                let changed = false;
+                for (const cp of currentLec.checkpoints) {
+                  running += cp.durSec;
+                  if (!cp.done && cur >= running) {
+                    cp.done = true;
+                    cp.doneAt = new Date().toISOString();
+                    const xpAmt = Math.max(1, Math.round(cp.durSec / 300));
+                    awardXpOnce(`lec-${cp.id}`, xpAmt, `Auto-ticked ${fmtTime(running)} (${ch.name})`);
+                    logActivity('lecture', `Lecture checkpoint (${fmtTime(cp.durSec)}) — ${ch.name}`, ch.id);
+                    changed = true;
+                  }
+                }
+                if (changed) {
+                  commitState();
+                  // Update checkboxes visually without reloading the video iframe
+                  currentLec.checkpoints.forEach((cp) => {
+                    const box = el.querySelector(`[data-cp-id="${cp.id}"]`);
+                    if (box) box.checked = cp.done;
+                  });
+                }
+              }, 2000);
+            }
+          }
+        }
+      });
+    });
+  }
+}
 // --- 4. PYQ & BOSS ARENA ---
 function stopArenaTimer() {
   clearInterval(timerInterval);

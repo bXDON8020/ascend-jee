@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ascend-pwa-v2';
+const CACHE_NAME = 'ascend-pwa-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -29,8 +29,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Never intercept or cache Supabase auth/API calls
-  if (url.hostname.includes('supabase.co') || event.request.method !== 'GET') {
+  if (url.hostname.includes('supabase.co') || url.hostname.includes('youtube.com') || url.hostname.includes('ytimg.com') || event.request.method !== 'GET') {
     return;
   }
   event.respondWith(

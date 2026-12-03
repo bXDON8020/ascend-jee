@@ -1,5 +1,5 @@
-// ASCEND IndexedDB Persistent Local Store
-// Offline-first buffer that syncs automatically with Supabase when online.
+// ASCEND v2 IndexedDB Persistent Local Store
+// 100% backward-compatible with existing Supabase cloud rows.
 
 const DB_NAME = 'ascend_jee_db';
 const DB_VERSION = 1;
@@ -9,28 +9,38 @@ const CLOUD_CFG_KEY = 'ascend_cloud_cfg_v1';
 
 export function createFreshState() {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     appName: 'ASCEND',
     updatedAt: new Date().toISOString(),
     xp: 0,
     awardedXpIds: {},
     activeChapterId: 'phy-units',
-    lectures: {},       // { [chapterId]: { totalSec, intervalMin, checkpoints: [{id, durSec, done, doneAt, xpAwarded}] } }
-    exercises: [],      // [{ id, chapterId, subject, source, name, yearRange, notes, totalQ, batchSize, mode, targetSec, createdAt, finishedAt, questions: [...] }]
-    bosses: [],         // [{ id, chapterId, subject, type, totalQ, correct, incorrect, unattempted, accuracy, timeSec, dateIso, exerciseId }]
-    mistakes: [],       // [{ id, chapterId, subject, exerciseName, qNum, originalResult, solveSec, reasons, independence, notes, status, retries: [] }]
-    reviewLater: [],    // [{ id, chapterId, subject, exerciseName, qNum, addedAt, done, notes }]
-    revisions: {},      // { [chapterId]: { nextDate, history: [{dateIso, note, xpAwarded}] } }
-    mockTests: [],      // [{ id, name, source, dateIso, examType, pattern, schemeId, customPos, customNeg, totalMarks, score, correct, incorrect, unattempted, accuracy, timeMin, subjects: {Physics, Chemistry, Mathematics}, notes }]
-    chapterMeta: {},    // { [chapterId]: { confidence: 0..5, manualNotes: '' } }
-    objectives: [],     // [{ id, dateKey, text, type, chapterId, status: 'open'|'done'|'dismissed', xpAwarded }]
-    achievements: [],   // [{ id, title, desc, unlockedAt }]
-    activityLog: [],    // [{ id, type, title, chapterId, ts }]
+    lectures: {},       // { [chapterId]: { totalSec, intervalMin, ytUrl, ytId, ytTopics: [{id, timeSec, title, done}], checkpoints: [...] } }
+    subtopicsDone: {},  // { [chapterId]: { [subtopicIdx]: true } }
+    customFormulas: {}, // { [chapterId]: [{ id, text, createdAt }] }
+    exercises: [],
+    bosses: [],
+    mistakes: [],
+    reviewLater: [],
+    revisions: {},
+    mockTests: [],      // includes subjectOrder: 'Chem → Phy → Math' etc.
+    chapterMeta: {},
+    objectives: [],
+    achievements: [],
+    activityLog: [],
+    streakMeta: {
+      shields: 0,
+      lastShieldDayCount: 0,
+      shieldUsedDates: []
+    },
     settings: {
       theme: 'dark',
       accent: 'emerald',
       defaultBatchSize: 15,
-      defaultCountdownSec: 120
+      defaultCountdownSec: 120,
+      remindersEnabled: false,
+      driftNudgeEnabled: false,
+      lastReminderSlots: {} // { '2026-12-03-morning': true }
     }
   };
 }
@@ -50,6 +60,16 @@ function openDB() {
   });
 }
 
+function mergeWithDefaults(val) {
+  const base = createFreshState();
+  return {
+    ...base,
+    ...val,
+    streakMeta: { ...base.streakMeta, ...(val.streakMeta || {}) },
+    settings: { ...base.settings, ...(val.settings || {}) }
+  };
+}
+
 export async function loadLocalState() {
   try {
     const db = await openDB();
@@ -59,16 +79,13 @@ export async function loadLocalState() {
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
-    if (val && typeof val === 'object') {
-      return { ...createFreshState(), ...val };
-    }
+    if (val && typeof val === 'object') return mergeWithDefaults(val);
   } catch (err) {
     console.warn('IndexedDB read fallback:', err);
   }
-  // Fallback to localStorage if IndexedDB was empty or blocked
   try {
     const raw = localStorage.getItem(STATE_KEY);
-    if (raw) return { ...createFreshState(), ...JSON.parse(raw) };
+    if (raw) return mergeWithDefaults(JSON.parse(raw));
   } catch {}
   return createFreshState();
 }
@@ -93,7 +110,7 @@ export async function saveLocalState(state) {
 
 export function loadCloudConfig() {
   const defaults = {
-    supabaseUrl: 'https://lggghsqmapwojtkgxcrl.supabase.co',
+    supabaseUrl: 'https://gsrvnhfievcdrvccooqc.supabase.co',
     supabaseAnonKey: ''
   };
   try {

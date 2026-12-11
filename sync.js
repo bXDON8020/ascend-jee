@@ -2,7 +2,7 @@
 'https://gsrvnhfievcdrvccooqc.supabase.co'
 
 const SUPABASE_URL = 'https://gsrvnhfievcdrvccooqc.supabase.co';
-const SUPABASE_PUBLIC_ANON_KEY = 'PASTE_YOUR_SUPABASE_PUBLIC_ANON_KEY_HERE';
+const SUPABASE_PUBLIC_ANON_KEY = 'sb_publishable_Xyi8G9LZGKoIdYX0iC4log_C-jtrzV-';
 
 export class CloudSyncManager {
   constructor({ onStatusChange, onRemoteState, onAuthChange }) {

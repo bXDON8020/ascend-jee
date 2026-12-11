@@ -7,8 +7,8 @@
   <meta name="description" content="SOPAN — Step by Step to the Top. Multi-exam preparation tracker, PYQ Arena, Revision Engine, Leaderboards, and Student Community." />
   <title>SOPAN — Prepare with Purpose. Rise with Performance.</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 </head>
@@ -118,6 +118,13 @@
   <!-- Toast -->
   <div class="toast" id="toast" hidden></div>
 
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
+      });
+    }
+  </script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

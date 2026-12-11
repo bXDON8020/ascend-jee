@@ -2665,7 +2665,7 @@ function showInfoModal(title, html, bindFn = null) {
 // ================= REMINDERS, SLEEP SCHEDULE & ACCOUNTABILITY =================
 function sendNotice(title, body) {
   if ('Notification' in window && Notification.permission === 'granted') {
-    try { new Notification(title, { body, icon: './icons/icon-192.png' }); } catch {}
+    try { new Notification(title, { body, icon: './icon-192.png' }); } catch {}
   } else {
     showToast(`${title}: ${body}`);
   }
@@ -2726,6 +2726,10 @@ function showPinLockIfNeeded() {
 // ================= BOOTSTRAP =================
 async function init() {
   state = await loadLocalState();
+  const urlView = new URLSearchParams(window.location.search).get('view');
+  if (urlView && ['dashboard', 'chapters', 'lecture', 'arena', 'study', 'revision', 'mocks', 'community', 'leaderboard', 'profile', 'stats', 'settings'].includes(urlView)) {
+    currentView = urlView;
+  }
   applyVisualSettings();
   renderAll();
   showPinLockIfNeeded();

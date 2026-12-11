@@ -1,31 +1,123 @@
 {
+  "id": "/ascend-jee/",
   "name": "Sopan \u2014 Prepare with Purpose. Rise with Performance.",
   "short_name": "Sopan",
   "description": "Indian multi-exam study tracker, PYQ & Boss Arena, revision engine, leaderboards, and student productivity platform.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": [
+    "window-controls-overlay",
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "any",
+  "lang": "en",
+  "dir": "ltr",
   "background_color": "#0b101b",
   "theme_color": "#0b101b",
+  "categories": [
+    "education",
+    "productivity"
+  ],
+  "prefer_related_applications": false,
+  "related_applications": [],
+  "scope_extensions": [
+    {
+      "origin": "https://bxdon8020.github.io"
+    }
+  ],
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
   "icons": [
     {
-      "src": "./icons/icon-192.png",
+      "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icons/icon-512.png",
+      "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icons/icon-maskable-512.png",
+      "src": "icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshot-wide.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Sopan Command Center & PYQ Arena on Desktop"
+    },
+    {
+      "src": "screenshot-narrow.png",
+      "sizes": "540x960",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Sopan Mobile Study Dashboard & Timer"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "PYQ & Boss Arena",
+      "short_name": "Arena",
+      "description": "Start a timed practice sprint",
+      "url": "./index.html?view=arena",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Lecture Checkpoints",
+      "short_name": "Lecture",
+      "description": "Watch YouTube lecture & track checkpoints",
+      "url": "./index.html?view=lecture",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Revision Arena",
+      "short_name": "Revision",
+      "description": "Spaced revisions & 5-Minute Night Recall",
+      "url": "./index.html?view=revision",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Mock Tests",
+      "short_name": "Mocks",
+      "description": "Log and analyze mock test scores",
+      "url": "./index.html?view=mocks",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

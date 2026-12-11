@@ -1,5 +1,5 @@
 // SOPAN Seamless Public Cloud Engine (Supabase JS v2)
-// Paste your public anon/publishable key below ONCE before deploying so public users never see any config prompt.
+'https://gsrvnhfievcdrvccooqc.supabase.co'
 
 const SUPABASE_URL = 'https://gsrvnhfievcdrvccooqc.supabase.co';
 const SUPABASE_PUBLIC_ANON_KEY = 'PASTE_YOUR_SUPABASE_PUBLIC_ANON_KEY_HERE';

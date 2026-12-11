@@ -2,13 +2,13 @@
 import {
   EXAM_CATALOG, INDIAN_STATES, MARKING_SCHEMES, ACCENT_THEMES,
   STORE_BANNERS, STORE_BADGES, INSPIRATION_CARDS, AVATAR_CHOICES,
-  STUDY_MEMES, AI_PACERS, EXERCISE_SOURCES, BOSS_TYPES, SUBJECT_ORDERS,
+  AI_PACERS, EXERCISE_SOURCES, BOSS_TYPES, SUBJECT_ORDERS,
   INDEPENDENCE_LEVELS, MISTAKE_REASONS,
   getExamById, getLadderForExam, getChapterConcepts, getRotationQueueFromList
 } from './data.js';
 import {
   createFreshState, loadLocalState, saveLocalState, clearLocalState,
-  mergeWithDefaults, getAllChaptersForState, migrateLegacyBackup
+  mergeWithDefaults, getAllChaptersForState, restoreBackupJson
 } from './storage.js';
 import { CloudSyncManager } from './sync.js';
 import { playSound, triggerCelebration } from './audio.js';
@@ -513,7 +513,7 @@ function renderOnboardingStep() {
           <label class="field">State (Leaderboard)<select id="obState">${INDIAN_STATES.map((s) => `<option ${obDraft.state === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
           <label class="field">District / City<input type="text" id="obDist" placeholder="e.g. Agartala / Kota" value="${esc(obDraft.district)}" /></label>
         </div>
-        <label class="field mb-1">Search Exam (JEE, NEET, UPSC, SSC CHSL/GD/MTS, CFA, CA, School, Custom...)
+        <label class="field mb-1">Search Exam (JEE, NEET, UPSC, SSC CHSL/GD/MTS, CA Foundation, CA Inter, CFA, School...)
           <input type="text" id="obExamSearch" placeholder="Type exam or category..." value="${esc(obSearch)}" />
         </label>
         <div style="max-height:220px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:8px;padding:4px 0" id="obExamList">
@@ -885,7 +885,6 @@ function renderDashboard(el) {
 
   const ownedCards = INSPIRATION_CARDS.filter((c) => state.ownedItems.cards.includes(c.id));
   const dailyCard = ownedCards[new Date().getDate() % Math.max(1, ownedCards.length)] || INSPIRATION_CARDS[0];
-  const dailyMeme = STUDY_MEMES[new Date().getHours() % STUDY_MEMES.length];
 
   el.innerHTML = `
     ${renderMomentumHtml()}
@@ -938,18 +937,11 @@ function renderDashboard(el) {
     </section>
 
     ${state.settings.showInspirationCards ? `
-      <div class="grid-2">
-        <section class="panel" style="border-left:3px solid var(--gold)">
-          <div class="row space-between mb-1"><span class="badge time">✨ Inspiration Card</span><span class="small muted">${esc(dailyCard.era)}</span></div>
-          <div style="font-style:italic;font-size:15px">"${esc(dailyCard.quote)}"</div>
-          <div class="small muted mt-1">— <strong>${esc(dailyCard.author)}</strong></div>
-        </section>
-        <section class="panel" style="border-left:3px solid var(--accent)">
-          <div class="row space-between mb-1"><span class="badge must">😤 ${esc(dailyMeme.tag)}</span><button class="btn btn-secondary btn-sm" id="dashQuickSprintBtn">Start 15-Q Sprint →</button></div>
-          <div style="font-weight:750;font-size:15.5px">${esc(dailyMeme.title)}</div>
-          <div class="small muted mt-1">${esc(dailyMeme.caption)}</div>
-        </section>
-      </div>
+      <section class="panel" style="border-left:3px solid var(--gold)">
+        <div class="row space-between mb-1"><span class="badge time">✨ Daily Inspiration</span><span class="small muted">${esc(dailyCard.era)}</span></div>
+        <div style="font-style:italic;font-size:15px">"${esc(dailyCard.quote)}"</div>
+        <div class="small muted mt-1">— <strong>${esc(dailyCard.author)}</strong></div>
+      </section>
     ` : ''}
 
     <div class="grid-2">
@@ -1000,8 +992,6 @@ function renderDashboard(el) {
 
   bindMomentumHandlers(el);
   el.querySelector('#dashCommitBtn').onclick = () => launchCommitmentMode(`${activeCh.name} Deep Study`);
-  const qs = el.querySelector('#dashQuickSprintBtn');
-  if (qs) qs.onclick = () => setView('arena');
   el.querySelector('#dashOpenMap').onclick = () => setView('chapters');
   el.querySelector('#dashGoLec').onclick = () => setView('lecture');
   el.querySelector('#dashGoArena').onclick = () => setView('arena');
@@ -1187,7 +1177,6 @@ function renderLecture(el) {
   const lec = state.lectures[ch.id] || null;
   const concepts = getChapterConcepts(ch.id);
   const subDoneMap = state.subtopicsDone[ch.id] || {};
-  const customF = state.customFormulas[ch.id] || [];
   const doneSec = (lec ? (lec.checkpoints || []).filter((c) => c.done).reduce((s, c) => s + c.durSec, 0) : 0) + (lec?.manualLoggedSec || 0);
   const totalSec = lec?.totalSec || 0;
   const pct = totalSec > 0 ? Math.min(100, Math.round((doneSec / totalSec) * 100)) : (doneSec > 0 ? 100 : 0);
@@ -1198,7 +1187,7 @@ function renderLecture(el) {
     ${renderMomentumHtml()}
     <div class="lecture-mobile-tabs">
       <button class="btn ${lectureMobileTab === 'video' ? '' : 'btn-secondary'}" style="flex:1" id="mobTabVideo">🎬 Lecture & Timer</button>
-      <button class="btn ${lectureMobileTab === 'concepts' ? '' : 'btn-secondary'}" style="flex:1" id="mobTabConcepts">📋 Subtopics & Vault</button>
+      <button class="btn ${lectureMobileTab === 'concepts' ? '' : 'btn-secondary'}" style="flex:1" id="mobTabConcepts">📋 Subtopics & Timestamps</button>
     </div>
 
     <!-- Big Maximized Lecture Focus Timer (Default Maximized when running) -->
@@ -1227,8 +1216,11 @@ function renderLecture(el) {
           </div>
         </div>
 
+        <div class="verified-card-box mb-2" style="padding:11px 14px">
+          <div class="small"><strong>💡 Quick Guide:</strong> Paste your YouTube lecture link below, click <strong>▶ Load Video</strong>, then click <strong>Generate Checkpoints</strong> and tick each point as you finish watching to earn XP & Coins.</div>
+        </div>
         <div class="row mb-2">
-          <input type="text" id="lecYtUrl" placeholder="Paste YouTube lecture link..." value="${esc(lec?.ytUrl || '')}" style="flex:1"/>
+          <input type="text" id="lecYtUrl" placeholder="Paste your YouTube lecture link here..." value="${esc(lec?.ytUrl || '')}" style="flex:1"/>
           <button class="btn btn-secondary" id="loadYtBtn">▶ Load Video</button>
           ${lec?.ytId ? '<button class="btn btn-secondary btn-sm" id="syncYtNowBtn">🔄 Sync</button>' : ''}
         </div>
@@ -1295,17 +1287,7 @@ function renderLecture(el) {
           `).join('') : '<div class="small muted">No timestamps pasted yet.</div>'}
         </section>
 
-        <section class="panel">
-          <h3>⚡ Quick Formula Vault</h3>
-          <div class="mt-1">
-            ${concepts.formulas.map((f) => `<div class="formula-card">${esc(f)}</div>`).join('')}
-            ${customF.map((cf) => `<div class="formula-card row space-between" style="border-left-color:var(--gold)"><span>${esc(cf.text)}</span><button class="btn btn-secondary btn-sm" data-del-cf="${cf.id}">✕</button></div>`).join('')}
-          </div>
-          <div class="row mt-1">
-            <input type="text" id="newFormulaInput" placeholder="Add formula, rule, or shortcut..." style="flex:1"/>
-            <button class="btn btn-sm" id="addFormulaBtn">+ Add</button>
-          </div>
-        </section>
+
       </div>
     </div>
   `;
@@ -1416,16 +1398,7 @@ function renderLecture(el) {
   el.querySelectorAll('[data-seek-sec]').forEach((btn) => {
     btn.onclick = () => { if (ytPlayer?.seekTo) { ytPlayer.seekTo(+btn.dataset.seekSec, true); ytPlayer.playVideo?.(); } else showToast('Load a YouTube video first.'); };
   });
-  el.querySelector('#addFormulaBtn').onclick = () => {
-    const txt = el.querySelector('#newFormulaInput').value.trim();
-    if (!txt) return;
-    state.customFormulas[ch.id] = state.customFormulas[ch.id] || [];
-    state.customFormulas[ch.id].push({ id: uid('cf'), text: txt, createdAt: new Date().toISOString() });
-    commitState(); renderLecture(el);
-  };
-  el.querySelectorAll('[data-del-cf]').forEach((b) => {
-    b.onclick = () => { state.customFormulas[ch.id] = (state.customFormulas[ch.id] || []).filter((x) => x.id !== b.dataset.delCf); commitState(); renderLecture(el); };
-  });
+
 
   if (lec?.ytId) {
     loadYtApi().then(() => {
@@ -1767,7 +1740,7 @@ async function finalizeArenaSession() {
 // ================= 5. CHAPTER STUDY =================
 function renderChapterStudy(el) {
   const ch = getChapter(state.activeChapterId), m = computeChapterMetrics(ch.id), pace = getPaceBadge(m.avgSec);
-  const concepts = getChapterConcepts(ch.id), customF = state.customFormulas[ch.id] || [];
+  const concepts = getChapterConcepts(ch.id), subDoneMap = state.subtopicsDone[ch.id] || {};
   el.innerHTML = `
     <section class="panel">
       <div class="panel-header">
@@ -1782,8 +1755,8 @@ function renderChapterStudy(el) {
       </div>
       <div class="grid-2">
         <div class="stat-card">
-          <div class="label">Formula & Concept Vault</div>
-          <div class="mt-1">${concepts.formulas.map((f) => `<div class="formula-card">${esc(f)}</div>`).join('')}${customF.map((cf) => `<div class="formula-card" style="border-left-color:var(--gold)">${esc(cf.text)}</div>`).join('')}</div>
+          <div class="label">Chapter Subtopics Overview</div>
+          <div class="mt-1">${concepts.subtopics.map((st, i) => `<div class="formula-card" style="${subDoneMap[i] ? 'opacity:0.65;text-decoration:line-through' : ''}">${subDoneMap[i] ? '✓ ' : '• '}${esc(st)}</div>`).join('')}</div>
         </div>
         <div class="stat-card">
           <div class="label">Confidence Builder vs Evidence</div>
@@ -1804,14 +1777,14 @@ function launchNightRecall() {
   const deck = [];
   const chIds = [...new Set([state.activeChapterId, ...state.exercises.slice(-3).map((e) => e.chapterId)])];
   for (const cid of chIds) {
-    const chName = getChapter(cid).name, c = getChapterConcepts(cid), custom = (state.customFormulas[cid] || []).map((x) => x.text);
-    for (const f of [...custom, ...c.formulas]) if (deck.length < 5) deck.push({ kind: 'Formula Recall', chapter: chName, front: `Recall key formula / rule for ${chName}`, back: f });
+    const chName = getChapter(cid).name, c = getChapterConcepts(cid);
+    for (const st of c.subtopics) if (deck.length < 5) deck.push({ kind: 'Concept Recall', chapter: chName, front: `Explain the core idea of: ${st}`, back: `Check your notes on "${st}" inside ${chName}. Can you explain it clearly in 2 sentences without looking?` });
   }
   const openM = state.mistakes.filter((m) => m.status !== 'resolved').slice().reverse();
   for (const m of openM.slice(0, 3)) {
     deck.push({ kind: 'Mistake Recall', chapter: getChapter(m.chapterId).name, front: `${m.exerciseName} · Q${m.qNum}`, back: `Took ${fmtTime(m.solveSec)}. ${m.reasons?.length ? 'Reason: ' + m.reasons.join(', ') : 'Visualize the clean solution before sleep.'}` });
   }
-  if (!deck.length) return showToast('Add formulas or complete a session first.');
+  if (!deck.length) return showToast('Complete a practice session or select a chapter first.');
   nightRecallDeck = deck; nightRecallIdx = 0; nightRecallFlipped = false; renderNightRecallOverlay();
 }
 
@@ -2235,7 +2208,7 @@ async function renderLeaderboard(el) {
       <!-- Field-Specific Rank Ladder -->
       <section class="panel">
         <div class="panel-header">
-          <div><h2>🪜 ${esc(state.profile.examName)} Rank Ladder</h2><div class="small muted">Climb rung by rung with real study XP.</div></div>
+          <div><h2>🎮 Competitive Rank Leagues</h2><div class="small muted">Climb from Iron to Apex Legend with real study XP.</div></div>
           <span class="badge must">${rank.badge} ${esc(rank.name)}</span>
         </div>
         <div class="ladder-list">
@@ -2243,7 +2216,7 @@ async function renderLeaderboard(el) {
             const isCur = i + 1 === rank.level, isUnl = state.xp >= r.minXp;
             return `
               <div class="ladder-rung ${isCur ? 'current' : isUnl ? 'unlocked' : ''}">
-                <div class="row"><span>${r.badge}</span><strong>Lv ${i + 1} · ${esc(r.name)}</strong>${isCur ? '<span class="badge must">YOU</span>' : ''}</div>
+                <div class="row"><span>${r.badge}</span><strong>Lv ${i + 1} · ${esc(r.name)}</strong> <span class="small muted">(${esc(r.tier || '')})</span>${isCur ? '<span class="badge must">YOU</span>' : ''}</div>
                 <span class="small muted">${r.minXp} XP</span>
               </div>
             `;
@@ -2579,7 +2552,7 @@ function renderSettings(el) {
       <h3>Backup, Share, Help & Legal</h3>
       <div class="row mt-1">
         <button class="btn btn-sm" id="setExport">⬇ Export Backup JSON</button>
-        <label class="btn btn-secondary btn-sm" style="cursor:pointer">⬆ Restore / Import ASCEND Backup<input type="file" id="setImport" accept=".json" hidden/></label>
+        <label class="btn btn-secondary btn-sm" style="cursor:pointer">⬆ Restore Backup (JSON)<input type="file" id="setImport" accept=".json" hidden/></label>
         <button class="btn btn-secondary btn-sm" id="setShareApp">📤 Share SOPAN with Friends</button>
         <button class="btn btn-secondary btn-sm" id="setBugBtn">🐛 Report Bug / Contact</button>
         <button class="btn btn-secondary btn-sm" id="setLegalBtn">📜 Terms & Privacy Policy</button>
@@ -2632,7 +2605,7 @@ function renderSettings(el) {
   el.querySelector('#setImport').onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file) return;
     try {
-      state = migrateLegacyBackup(JSON.parse(await file.text()), state);
+      state = restoreBackupJson(JSON.parse(await file.text()), state);
       await commitState(); applyVisualSettings(); renderAll(); showToast('Backup imported successfully!');
     } catch { showToast('Invalid JSON backup file.'); }
   };
@@ -2642,11 +2615,43 @@ function renderSettings(el) {
     navigator.clipboard?.writeText(window.location.href);
     showToast('SOPAN link copied — share with your friends!');
   };
-  el.querySelector('#setBugBtn').onclick = () => showInfoModal('🐛 Contact & Report Bug', '<p class="small">Found a bug or want to request chapters for your exam? Send feedback to the SOPAN team or open an issue on the project repository.</p><label class="field mt-1">Describe your feedback<textarea id="bugMsg" rows="3" placeholder="What happened?"></textarea></label><button class="btn mt-2" id="sendBugOk">Submit Feedback</button>', (box) => {
-    box.querySelector('#sendBugOk').onclick = () => { document.getElementById('appModal').hidden = true; showToast('Thanks! Feedback noted.'); };
-  });
+  el.querySelector('#setBugBtn').onclick = () => showInfoModal(
+    '💬 Send Feedback / Report Bug',
+    '<p class="small muted">Have a suggestion, found a bug, or want chapters added for your exam? Send it directly to the creator.</p>' +
+    '<label class="field mt-1">Category<select id="fbCat"><option>Suggestion / Idea</option><option>Report a Bug</option><option>Request Exam / Chapters</option><option>Other</option></select></label>' +
+    '<label class="field mt-1">Your Message<textarea id="bugMsg" rows="3" placeholder="Write your feedback clearly..."></textarea></label>' +
+    '<button class="btn mt-2" id="sendBugOk" style="width:100%">Send Feedback →</button>',
+    (box) => {
+      box.querySelector('#sendBugOk').onclick = async () => {
+        const msg = box.querySelector('#bugMsg').value.trim();
+        const cat = box.querySelector('#fbCat').value;
+        if (!msg) return showToast('Please write a message first.');
+        const btn = box.querySelector('#sendBugOk');
+        btn.disabled = true; btn.textContent = 'Sending...';
+        try {
+          await syncManager.submitFeedback({
+            senderName: state.profile.nickname || 'Anonymous',
+            examName: state.profile.examName || 'General',
+            category: cat,
+            message: msg
+          });
+          document.getElementById('appModal').hidden = true;
+          playSound('tick', soundOn());
+          showToast('Thanks! Your feedback was sent.');
+        } catch (err) {
+          btn.disabled = false; btn.textContent = 'Send Feedback →';
+          showToast(err.message || 'Could not send right now.');
+        }
+      };
+    }
+  );
   el.querySelector('#setLegalBtn').onclick = () => showInfoModal('📜 Terms of Use & Privacy Policy', '<p class="small"><strong>Privacy Policy:</strong> SOPAN stores your study progress securely in your browser and—when you sign in with Google—syncs automatically to your private cloud account protected by Row Level Security. Only your nickname, avatar, exam, state/district, XP, and posts you explicitly share appear publicly on Leaderboards and the Community Feed. You may delete your account and data anytime from Settings.</p><p class="small mt-1"><strong>Terms of Use:</strong> SOPAN is a student productivity and self-tracking tool. Keep community discussions respectful and exam-focused.</p>');
-  el.querySelector('#setAboutBtn').onclick = () => showInfoModal('🪜 About SOPAN', '<p class="small"><strong>SOPAN</strong> means "Steps / Ladder" — built in India for students preparing for JEE, NEET, UPSC, Defense, SSC, Professional Finance/Law, College, and School exams. Prepare with Purpose. Rise with Performance.</p>');
+  el.querySelector('#setAboutBtn').onclick = () => showInfoModal(
+    '🪜 About SOPAN',
+    '<p class="small"><strong>SOPAN</strong> started when <strong>Bichitra Das (aka baDON)</strong> was studying one day and suddenly got the idea to build a clean space to track preparation. After building and using it personally for a week, the idea grew—so it is now open for every student who wants a focused way to track their goals.</p>' +
+    '<p class="small mt-1">At the end of the day, <strong>you still have to put in the study hours</strong>—this app is simply here to save your progress and keep your momentum moving.</p>' +
+    '<p class="small muted mt-1">This is my first AI-coded website: all the ideas and vision are mine, while the code itself was built with the help of <strong>Gemini, ChatGPT, and Claude</strong>.</p>'
+  );
 }
 
 function showInfoModal(title, html, bindFn = null) {
@@ -2692,7 +2697,7 @@ function checkTimersAndReminders() {
       const studied = state.activityLog.some((a) => todayKey(new Date(a.ts)) === tk);
       state.settings.lastReminderSlots[key] = true;
       commitState();
-      if (!studied) sendNotice('🪜 SOPAN Check-In', 'Padhai kyun nahi ho rahi? Knock out just 1 checkpoint or 10 PYQs right now to light up today!');
+      if (!studied) sendNotice('🪜 SOPAN Check-In', 'Ready for a quick win? Complete 1 lecture checkpoint or 10 practice questions to keep your streak alive!');
     }
   }
 }

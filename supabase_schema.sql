@@ -165,3 +165,20 @@ begin
     end if;
   end loop;
 end $$;
+
+-- 6. User Feedback & Bug Reports (Anyone can submit; only project owner reads in Supabase Dashboard)
+create table if not exists public.sopan_feedback (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete set null,
+  sender_name text not null default 'Anonymous',
+  exam_name text not null default 'General',
+  category text not null default 'Feedback',
+  message text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.sopan_feedback enable row level security;
+
+drop policy if exists "Anyone can submit feedback" on public.sopan_feedback;
+create policy "Anyone can submit feedback"
+on public.sopan_feedback for insert with check (true);

@@ -167,27 +167,7 @@ export function clearLocalState() {
   try { indexedDB.deleteDatabase(DB_NAME); } catch {}
 }
 
-export function migrateLegacyBackup(parsed, currentState) {
-  if (parsed.appName === 'SOPAN') return mergeWithDefaults(parsed);
-  if (parsed.appName === 'ASCEND') {
-    const merged = mergeWithDefaults({
-      ...currentState,
-      ...parsed,
-      appName: 'SOPAN',
-      onboarded: true,
-      profile: {
-        ...currentState.profile,
-        examId: 'jee-main',
-        examName: 'JEE Main',
-        subjects: ['Physics', 'Chemistry', 'Mathematics'],
-        prepStart: DEFAULT_CAMPAIGN_START,
-        prepEnd: DEFAULT_CAMPAIGN_END
-      }
-    });
-    merged.coins = Math.max(merged.coins || 0, Math.round((merged.xp || 0) * 0.5) + 50);
-    return merged;
-  }
-  const merged = structuredClone(currentState);
-  if (typeof parsed.xp === 'number' && parsed.xp > merged.xp) merged.xp = parsed.xp;
-  return merged;
+export function restoreBackupJson(parsed, currentState) {
+  if (!parsed || typeof parsed !== 'object') return currentState;
+  return mergeWithDefaults(parsed);
 }

@@ -1,4 +1,4 @@
-// SOPAN Multi-Exam Database, Preserved JEE Main Syllabus, Field-Specific Ladders, Coin Store & Inspiration Cards
+// SOPAN Multi-Exam Database, Preserved JEE Main Syllabus, Game Rank Leagues, Coin Store & Inspiration Cards
 
 export const DEFAULT_CAMPAIGN_START = '2026-11-30';
 export const DEFAULT_CAMPAIGN_END = '2027-01-13';
@@ -30,6 +30,7 @@ export const EXAM_CATALOG = [
 
   // Professional (Finance, Accounting, Corporate Law)
   { id: 'ca-found', name: 'CA Foundation', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Accounting', 'Business Laws', 'Quantitative Aptitude', 'Business Economics'], paceSec: 72, totalMarks: 400, durationMin: 120, schemeId: 'ca_mcq', defaultEnd: '2027-05-14' },
+  { id: 'ca-inter', name: 'CA Intermediate', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Advanced Accounting', 'Corporate & Other Laws', 'Taxation', 'Cost & Management Accounting', 'Auditing & Ethics', 'FM & Strategic Management'], paceSec: 120, totalMarks: 600, durationMin: 180, schemeId: 'no_neg', defaultEnd: '2027-05-05' },
   { id: 'cfa', name: 'CFA (Levels I / II / III)', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Ethics', 'Quantitative Methods', 'Economics', 'FSA', 'Equity & Fixed Income', 'Portfolio Mgmt'], paceSec: 90, totalMarks: 180, durationMin: 270, schemeId: 'no_neg', defaultEnd: '2027-05-18' },
   { id: 'frm', name: 'FRM (Part 1 & 2)', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Foundations of Risk', 'Quantitative Analysis', 'Financial Markets', 'Valuation & Risk Models'], paceSec: 144, totalMarks: 100, durationMin: 240, schemeId: 'no_neg', defaultEnd: '2027-05-10' },
   { id: 'acca', name: 'ACCA', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Financial Accounting', 'Management Accounting', 'Audit & Assurance', 'Financial Reporting', 'Strategic Business'], paceSec: 120, totalMarks: 100, durationMin: 180, schemeId: 'no_neg', defaultEnd: '2027-06-05' },
@@ -70,69 +71,18 @@ export const MARKING_SCHEMES = {
   'custom':        { id: 'custom',        label: 'Custom Marking Scheme',                correct: 4, incorrect: -1, unattempted: 0 }
 };
 
-// Field-Specific Rank Ladders (Sopan = Steps/Ladder)
-export const RANK_LADDERS = {
-  engineering: [
-    { name: 'Initiate', minXp: 0, badge: '⚙️' },
-    { name: 'Contender', minXp: 150, badge: '📐' },
-    { name: 'Tactician', minXp: 400, badge: '🧭' },
-    { name: 'Vanguard', minXp: 800, badge: '⚡' },
-    { name: 'Strategist', minXp: 1350, badge: '🔷' },
-    { name: 'Apex', minXp: 2100, badge: '🚀' },
-    { name: 'Ascendant', minXp: 3100, badge: '👑' },
-    { name: 'Titan', minXp: 4500, badge: '🌟' }
-  ],
-  defense: [
-    { name: 'Cadet', minXp: 0, badge: '🪖' },
-    { name: 'Lieutenant', minXp: 150, badge: '⭐' },
-    { name: 'Captain', minXp: 400, badge: '🎖️' },
-    { name: 'Major', minXp: 800, badge: '🛡️' },
-    { name: 'Lt. Colonel', minXp: 1350, badge: '🦅' },
-    { name: 'Colonel', minXp: 2100, badge: '⚔️' },
-    { name: 'Brigadier', minXp: 3100, badge: '🏅' },
-    { name: 'General', minXp: 4500, badge: '👑' }
-  ],
-  medical: [
-    { name: 'Pre-Med', minXp: 0, badge: '🧬' },
-    { name: 'Intern', minXp: 150, badge: '🩺' },
-    { name: 'Resident', minXp: 400, badge: '🔬' },
-    { name: 'Registrar', minXp: 800, badge: '💊' },
-    { name: 'Specialist', minXp: 1350, badge: '❤️‍🩹' },
-    { name: 'Consultant', minXp: 2100, badge: '🏥' },
-    { name: 'Chief Surgeon', minXp: 3100, badge: '⚕️' },
-    { name: 'Luminary', minXp: 4500, badge: '🌟' }
-  ],
-  civil: [
-    { name: 'Aspirant', minXp: 0, badge: '📜' },
-    { name: 'Probationer', minXp: 150, badge: '🏛️' },
-    { name: 'Assistant Collector', minXp: 400, badge: '⚖️' },
-    { name: 'SDM', minXp: 800, badge: '🛡️' },
-    { name: 'ADM', minXp: 1350, badge: '🎖️' },
-    { name: 'District Magistrate', minXp: 2100, badge: '🦁' },
-    { name: 'Commissioner', minXp: 3100, badge: '🏛️' },
-    { name: 'Cabinet Sec.', minXp: 4500, badge: '👑' }
-  ],
-  professional: [
-    { name: 'Analyst', minXp: 0, badge: '📊' },
-    { name: 'Associate', minXp: 150, badge: '💼' },
-    { name: 'Senior Analyst', minXp: 400, badge: '📈' },
-    { name: 'Manager', minXp: 800, badge: '💎' },
-    { name: 'Vice President', minXp: 1350, badge: '🏦' },
-    { name: 'Director', minXp: 2100, badge: '🧭' },
-    { name: 'Managing Dir.', minXp: 3100, badge: '🦅' },
-    { name: 'Senior Partner', minXp: 4500, badge: '👑' }
-  ],
-  academic: [
-    { name: 'Seeker', minXp: 0, badge: '🌱' },
-    { name: 'Learner', minXp: 150, badge: '📘' },
-    { name: 'Scholar', minXp: 400, badge: '🎓' },
-    { name: 'Achiever', minXp: 800, badge: '⚡' },
-    { name: 'Master', minXp: 1350, badge: '🔥' },
-    { name: 'Grandmaster', minXp: 2100, badge: '💎' },
-    { name: 'Savant', minXp: 3100, badge: '👑' },
-    { name: 'Legend', minXp: 4500, badge: '🌟' }
-  ]
-};
+// Competitive Game-Style Rank Ladder (Iron -> Apex Legend)
+export const GAME_RANKS = [
+  { name: 'Iron',        tier: 'Division I',   minXp: 0,    badge: '🛡️' },
+  { name: 'Bronze',      tier: 'Division II',  minXp: 150,  badge: '🥉' },
+  { name: 'Silver',      tier: 'Division III', minXp: 400,  badge: '🥈' },
+  { name: 'Gold',        tier: 'Division IV',  minXp: 800,  badge: '🥇' },
+  { name: 'Platinum',    tier: 'Elite Tier',   minXp: 1350, badge: '💠' },
+  { name: 'Diamond',     tier: 'Pro Tier',     minXp: 2100, badge: '💎' },
+  { name: 'Heroic',      tier: 'Master Tier',  minXp: 3100, badge: '🔥' },
+  { name: 'Grandmaster', tier: 'Top 1%',       minXp: 4500, badge: '👑' },
+  { name: 'Apex Legend', tier: 'Mythic',       minXp: 6500, badge: '⚡' }
+];
 
 export const ACCENT_THEMES = [
   { id: 'emerald', name: 'Emerald Focus', cost: 0, swatch: '#3dd598' },
@@ -168,14 +118,6 @@ export const INSPIRATION_CARDS = [
 ];
 
 export const AVATAR_CHOICES = ['🎯', '🚀', '🩺', '⚔️', '🏛️', '📊', '🦁', '🦉', '🧠', '🔥', '⚡', '🎓'];
-
-// Original relatable study humor cards (safe, copyright-free SVG expressions)
-export const STUDY_MEMES = [
-  { title: 'Padhai kyun nahi ho rahi?!', caption: 'Close the distraction tab. One 15-question sprint right now beats 3 hours of regret tonight.', tag: 'Reality Check' },
-  { title: '"Bas 5 minute reels aur..."', caption: 'Famous last words before 11:45 PM turns into 1:30 AM. Lock in your checkpoint first!', tag: 'Trap Alert' },
-  { title: 'Syllabus dekh ke dar lag raha?', caption: 'Do not fight 80 chapters today. Crush 1 chapter subtopic right now. Step by step — Sopan.', tag: 'Momentum' },
-  { title: 'Negative marking se bachke!', caption: 'Guessing costs -1 and breaks confidence. Skipping smartly is a topper superpower.', tag: 'Exam IQ' }
-];
 
 // Simulated Indian AI Pacers so early-stage leaderboards feel competitive & alive
 export const AI_PACERS = [
@@ -235,154 +177,68 @@ export const MISTAKE_REASONS = [
   'Other'
 ];
 
-// Preserved Verified High-Yield JEE Main Subtopics & Formula Vault
+// Preserved Pre-Loaded JEE Main Subtopics
 export const CHAPTER_CONCEPTS = {
   'phy-units': {
-    subtopics: ['SI Units & Dimensions', 'Dimensional Analysis & Homogeneity', 'Significant Figures & Rounding', 'Error Propagation (Relative & % Error)', 'Vernier Callipers & Screw Gauge'],
-    formulas: [
-      'If Z = A^a · B^b / C^c → ΔZ/Z = a(ΔA/A) + b(ΔB/B) + c(ΔC/C)',
-      'Vernier Least Count (LC) = 1 MSD − 1 VSD',
-      'Screw Gauge LC = Pitch / (Number of circular scale divisions)'
-    ]
+    subtopics: ['SI Units & Dimensions', 'Dimensional Analysis & Homogeneity', 'Significant Figures & Rounding', 'Error Propagation (Relative & % Error)', 'Vernier Callipers & Screw Gauge']
   },
   'phy-current': {
-    subtopics: ['Drift Velocity & Mobility', 'Ohm’s Law & Temperature Dependence of Resistivity', 'Series-Parallel & Symmetry Circuits', 'Kirchhoff’s Laws (KCL & KVL)', 'Cells in Series & Parallel', 'Wheatstone Bridge & Meter Bridge', 'Galvanometer to Ammeter / Voltmeter'],
-    formulas: [
-      'I = n·e·A·v_d  and  v_d = (e·E·τ)/m',
-      'R(T) = R₀ [1 + α(T − T₀)]',
+    subtopics: ['Drift Velocity & Mobility', 'Ohm’s Law & Temperature Dependence of Resistivity', 'Series-Parallel & Symmetry Circuits', 'Kirchhoff’s Laws (KCL & KVL)', 'Cells in Series & Parallel', 'Wheatstone Bridge & Meter Bridge', 'Galvanometer to Ammeter / Voltmeter']',
       'Power: P = VI = I²R = V²/R',
       'Shunt for Ammeter: S = (I_g · G) / (I − I_g)',
       'Series R for Voltmeter: R = (V / I_g) − G'
     ]
   },
   'phy-dual': {
-    subtopics: ['Photon Energy & Momentum', 'Radiation Pressure (Absorbing vs Reflecting)', 'Photoelectric Effect & Stopping Potential', 'Einstein’s Photoelectric Equation', 'de Broglie Wavelength (Particles & Accelerated Charges)'],
-    formulas: [
-      'E = hν = hc/λ ≈ 12400 / λ(Å) eV',
-      'Radiation Pressure: P = I/c (100% absorbing), P = 2I/c (100% reflecting)',
-      'K_max = eV₀ = hν − φ₀ = hc(1/λ − 1/λ₀)',
-      'de Broglie: λ = h/p = h/√(2mK); for electron λ ≈ 12.27 / √V Å'
-    ]
+    subtopics: ['Photon Energy & Momentum', 'Radiation Pressure (Absorbing vs Reflecting)', 'Photoelectric Effect & Stopping Potential', 'Einstein’s Photoelectric Equation', 'de Broglie Wavelength (Particles & Accelerated Charges)']
   },
   'phy-atoms': {
-    subtopics: ['Rutherford Scattering & Distance of Closest Approach', 'Bohr Model Postulates', 'Radius, Velocity & Energy of nth Orbit', 'Hydrogen Spectrum (Lyman, Balmer, Paschen...)', 'Number of Spectral Lines'],
-    formulas: [
-      'r_n = 0.529 · (n²/Z) Å  |  v_n = 2.18×10⁶ · (Z/n) m/s',
-      'E_n = −13.6 · (Z²/n²) eV  (K = −E, U = 2E)',
-      '1/λ = R·Z²(1/n₁² − 1/n₂²),  R ≈ 1.097×10⁷ m⁻¹',
-      'Max spectral lines from n → 1: N = n(n − 1)/2'
-    ]
+    subtopics: ['Rutherford Scattering & Distance of Closest Approach', 'Bohr Model Postulates', 'Radius, Velocity & Energy of nth Orbit', 'Hydrogen Spectrum (Lyman, Balmer, Paschen...)', 'Number of Spectral Lines']
   },
   'phy-nuclei': {
-    subtopics: ['Nuclear Size & Density', 'Mass Defect & Binding Energy per Nucleon', 'Nuclear Fission & Fusion Q-Value', 'Radioactive Decay Law & Half-Life'],
-    formulas: [
-      'R = R₀·A^(1/3),  R₀ ≈ 1.2 fm (Density is independent of A)',
-      'Binding Energy: BE = Δm · 931.5 MeV',
-      'Q-value = (BE_products − BE_reactants) = (m_reactants − m_products)·c²'
-    ]
+    subtopics: ['Nuclear Size & Density', 'Mass Defect & Binding Energy per Nucleon', 'Nuclear Fission & Fusion Q-Value', 'Radioactive Decay Law & Half-Life']
   },
   'phy-semi': {
-    subtopics: ['Intrinsic & Extrinsic Semiconductors (n & p type)', 'p-n Junction Diode (Forward & Reverse Bias)', 'Half-Wave & Full-Wave Rectifiers', 'Zener Diode as Voltage Regulator', 'LED, Photodiode & Solar Cell', 'Logic Gates (AND, OR, NOT, NAND, NOR, XOR)'],
-    formulas: [
-      'Mass Action Law: n_e · n_h = n_i²',
-      'Zener Regulator: I_series = I_Z + I_L,  V_L = V_Z (in breakdown)',
-      'De Morgan’s Laws: (A+B)̄ = Ā·B̄  and  (A·B)̄ = Ā + B̄'
-    ]
+    subtopics: ['Intrinsic & Extrinsic Semiconductors (n & p type)', 'p-n Junction Diode (Forward & Reverse Bias)', 'Half-Wave & Full-Wave Rectifiers', 'Zener Diode as Voltage Regulator', 'LED, Photodiode & Solar Cell', 'Logic Gates (AND, OR, NOT, NAND, NOR, XOR)']
   },
   'phy-ktg': {
-    subtopics: ['Ideal Gas Equation & Gas Laws', 'Pressure of an Ideal Gas', 'RMS, Average & Most Probable Speeds', 'Degrees of Freedom & Law of Equipartition', 'Specific Heats (Cp, Cv, γ) & Mixtures', 'Mean Free Path'],
-    formulas: [
-      'P = (1/3)ρ·v_rms²  |  K_avg = (f/2)·k_B·T',
-      'v_rms = √(3RT/M) > v_avg = √(8RT/πM) > v_mp = √(2RT/M)',
-      'C_v = (f/2)R,  C_p = C_v + R,  γ = 1 + 2/f',
-      'Mean free path: λ = 1 / (√2 · π · d² · n)'
-    ]
+    subtopics: ['Ideal Gas Equation & Gas Laws', 'Pressure of an Ideal Gas', 'RMS, Average & Most Probable Speeds', 'Degrees of Freedom & Law of Equipartition', 'Specific Heats (Cp, Cv, γ) & Mixtures', 'Mean Free Path']
   },
   'chem-periodic': {
-    subtopics: ['Modern Periodic Table & Blocks', 'Effective Nuclear Charge (Z_eff)', 'Atomic & Ionic Radii Trends', 'Ionization Enthalpy & Exceptions', 'Electron Gain Enthalpy (Cl > F)', 'Electronegativity & Nature of Oxides'],
-    formulas: [
-      'Isoelectronic species: Radius ∝ 1 / Z (higher nuclear charge → smaller size)',
-      'IE₁ exceptions: Be > B, N > O (half/full-filled stability)',
-      'Electron Gain Enthalpy magnitude: Cl > F > Br > I  and  S > O'
-    ]
+    subtopics: ['Modern Periodic Table & Blocks', 'Effective Nuclear Charge (Z_eff)', 'Atomic & Ionic Radii Trends', 'Ionization Enthalpy & Exceptions', 'Electron Gain Enthalpy (Cl > F)', 'Electronegativity & Nature of Oxides']
   },
   'chem-atomic': {
-    subtopics: ['Bohr Model & Spectral Lines', 'de Broglie & Heisenberg Uncertainty Principle', 'Quantum Numbers (n, l, m, s)', 'Radial & Angular Nodes', 'Aufbau, Pauli & Hund’s Rules'],
-    formulas: [
-      'Δx · Δp ≥ h / (4π)',
-      'Radial nodes = n − l − 1  |  Angular nodes = l  |  Total nodes = n − 1',
-      'Orbital angular momentum = √(l(l+1)) · (h/2π)'
-    ]
+    subtopics: ['Bohr Model & Spectral Lines', 'de Broglie & Heisenberg Uncertainty Principle', 'Quantum Numbers (n, l, m, s)', 'Radial & Angular Nodes', 'Aufbau, Pauli & Hund’s Rules']
   },
   'chem-bonding': {
-    subtopics: ['Fajan’s Rules (Covalent Character)', 'VSEPR Theory & Molecular Geometry', 'Hybridisation & Dipole Moment', 'Molecular Orbital Theory (MOT) & Bond Order', 'Hydrogen Bonding'],
-    formulas: [
-      'Bond Order = (N_b − N_a) / 2  (Higher BO → shorter, stronger bond)',
-      'Steric Number = ½ (Valence e⁻ + Monovalent atoms − Cation + Anion)',
-      'Paramagnetic: O₂, B₂, NO (unpaired e⁻ in MOT)'
-    ]
+    subtopics: ['Fajan’s Rules (Covalent Character)', 'VSEPR Theory & Molecular Geometry', 'Hybridisation & Dipole Moment', 'Molecular Orbital Theory (MOT) & Bond Order', 'Hydrogen Bonding']
   },
   'chem-coord': {
-    subtopics: ['Werner’s Theory & Ligands (Denticity)', 'IUPAC Nomenclature of Complexes', 'Isomerism (Structural, Geometrical, Optical)', 'Valence Bond Theory (Inner vs Outer Orbital)', 'Crystal Field Theory (Octahedral & Tetrahedral CFSE)', 'Magnetic Moment & Colour'],
-    formulas: [
-      'Spin-only magnetic moment: μ = √(n(n + 2)) BM',
-      'CFSE (Octahedral) = (−0.4·t₂g + 0.6·e_g)Δ₀ + Pairing Energy',
-      'Δ_t ≈ (4/9)·Δ₀  (Tetrahedral complexes are almost always high-spin)'
-    ]
+    subtopics: ['Werner’s Theory & Ligands (Denticity)', 'IUPAC Nomenclature of Complexes', 'Isomerism (Structural, Geometrical, Optical)', 'Valence Bond Theory (Inner vs Outer Orbital)', 'Crystal Field Theory (Octahedral & Tetrahedral CFSE)', 'Magnetic Moment & Colour']
   },
   'chem-kinetics': {
-    subtopics: ['Rate of Reaction & Order vs Molecularity', 'Zero Order Kinetics', 'First Order Kinetics & Half-Life', 'Pseudo First Order Reactions', 'Arrhenius Equation & Activation Energy'],
-    formulas: [
-      'Zero Order: [A] = [A]₀ − kt,  t₁/₂ = [A]₀ / 2k',
+    subtopics: ['Rate of Reaction & Order vs Molecularity', 'Zero Order Kinetics', 'First Order Kinetics & Half-Life', 'Pseudo First Order Reactions', 'Arrhenius Equation & Activation Energy'] = [A]₀ − kt,  t₁/₂ = [A]₀ / 2k',
       'First Order: k = (2.303/t)·log([A]₀/[A]),  t₁/₂ = 0.693 / k',
       'Arrhenius: k = A·e^(−E_a/RT)  |  log(k₂/k₁) = (E_a / 2.303R)(1/T₁ − 1/T₂)'
     ]
   },
   'chem-solutions': {
-    subtopics: ['Concentration Terms (M, m, χ)', 'Henry’s Law & Solubility of Gases', 'Raoult’s Law (Ideal & Non-Ideal Solutions)', 'Colligative Properties (RLVP, ΔTb, ΔTf, π)', 'van’t Hoff Factor (i) & Abnormal Molar Mass'],
-    formulas: [
-      'ΔT_b = i · K_b · m  |  ΔT_f = i · K_f · m',
-      'Osmotic Pressure: π = i · C · R · T',
-      'Dissociation: i = 1 + (n − 1)α  |  Association: i = 1 − (1 − 1/n)α'
-    ]
+    subtopics: ['Concentration Terms (M, m, χ)', 'Henry’s Law & Solubility of Gases', 'Raoult’s Law (Ideal & Non-Ideal Solutions)', 'Colligative Properties (RLVP, ΔTb, ΔTf, π)', 'van’t Hoff Factor (i) & Abnormal Molar Mass']
   },
   'math-matrices': {
-    subtopics: ['Types of Matrices & Algebra', 'Transpose, Symmetric & Skew-Symmetric', 'Adjoint & Inverse Properties', 'Cayley-Hamilton Theorem', 'System of Linear Equations'],
-    formulas: [
-      'A·(adj A) = |A|·I  |  |adj A| = |A|^(n−1)  |  |adj(adj A)| = |A|^((n−1)²)',
-      '(AB)ᵀ = BᵀAᵀ  and  (AB)⁻¹ = B⁻¹A⁻¹',
-      'Cayley-Hamilton: Every square matrix satisfies its characteristic eq |A − λI| = 0'
-    ]
+    subtopics: ['Types of Matrices & Algebra', 'Transpose, Symmetric & Skew-Symmetric', 'Adjoint & Inverse Properties', 'Cayley-Hamilton Theorem', 'System of Linear Equations']
   },
   'math-det': {
-    subtopics: ['Properties of Determinants', 'Area of Triangle & Collinearity', 'Cramer’s Rule (Unique, Infinite, No Solution)', 'Homogeneous Systems (Trivial vs Non-Trivial)'],
-    formulas: [
-      '|k·A| = kⁿ · |A|  for an n×n matrix',
-      'Cramer’s Rule: Δ ≠ 0 (Unique); Δ = 0 & all Δ_i = 0 (Infinite/No sol); Δ = 0 & any Δ_i ≠ 0 (No sol)'
-    ]
+    subtopics: ['Properties of Determinants', 'Area of Triangle & Collinearity', 'Cramer’s Rule (Unique, Infinite, No Solution)', 'Homogeneous Systems (Trivial vs Non-Trivial)']
   },
   'math-vectors': {
-    subtopics: ['Section Formula & Collinearity', 'Dot Product & Projection', 'Cross Product & Area of Parallelogram/Triangle', 'Scalar Triple Product (Box Product)', 'Vector Triple Product'],
-    formulas: [
-      'Projection of a on b = (a · b) / |b|',
-      'Lagrange’s Identity: |a × b|² + (a · b)² = |a|²|b|²',
-      'Vector Triple Product: a × (b × c) = (a · c)b − (a · b)c'
-    ]
+    subtopics: ['Section Formula & Collinearity', 'Dot Product & Projection', 'Cross Product & Area of Parallelogram/Triangle', 'Scalar Triple Product (Box Product)', 'Vector Triple Product']
   },
   'math-3d': {
-    subtopics: ['Direction Cosines & Direction Ratios', 'Equation of Line (Vector & Cartesian)', 'Angle Between Two Lines', 'Shortest Distance Between Skew & Parallel Lines', 'Foot of Perpendicular & Image of a Point'],
-    formulas: [
-      'l² + m² + n² = 1',
-      'Shortest Distance (Skew lines): d = | (a₂ − a₁) · (b₁ × b₂) | / |b₁ × b₂|',
-      'Shortest Distance (Parallel lines): d = | (a₂ − a₁) × b | / |b|'
-    ]
+    subtopics: ['Direction Cosines & Direction Ratios', 'Equation of Line (Vector & Cartesian)', 'Angle Between Two Lines', 'Shortest Distance Between Skew & Parallel Lines', 'Foot of Perpendicular & Image of a Point']
   },
   'math-stats': {
-    subtopics: ['Mean, Median & Mode', 'Mean Deviation (about Mean & Median)', 'Variance & Standard Deviation', 'Combined Mean & Combined Variance', 'Effect of Change of Origin & Scale'],
-    formulas: [
-      'Variance: σ² = (Σx_i² / n) − (x̄)²',
-      'Change of scale & origin (y = ax + b): ȳ = ax̄ + b,  σ_y = |a|·σ_x,  σ_y² = a²·σ_x²'
-    ]
+    subtopics: ['Mean, Median & Mode', 'Mean Deviation (about Mean & Median)', 'Variance & Standard Deviation', 'Combined Mean & Combined Variance', 'Effect of Change of Origin & Scale']
   }
 };
 
@@ -494,9 +350,8 @@ export function getExamById(id) {
   return EXAM_CATALOG.find((e) => e.id === id) || EXAM_CATALOG[0];
 }
 
-export function getLadderForExam(examId) {
-  const ex = getExamById(examId);
-  return RANK_LADDERS[ex.track] || RANK_LADDERS.academic;
+export function getLadderForExam(_examId) {
+  return GAME_RANKS;
 }
 
 export function getStarterChaptersForExam(examId, subjects = []) {
@@ -513,8 +368,7 @@ export function getStarterChaptersForExam(examId, subjects = []) {
 
 export function getChapterConcepts(chapterId) {
   return CHAPTER_CONCEPTS[chapterId] || {
-    subtopics: ['Core Theory & Definitions', 'Standard Derivations & Concepts', 'Standard Reference / NCERT Points', 'Previous Year Question Patterns'],
-    formulas: ['Add your high-yield formulas, rules, or shortcuts for this chapter below.']
+    subtopics: ['Core Theory & Definitions', 'Standard Derivations & Concepts', 'Standard Reference / NCERT Points', 'Previous Year Question Patterns']
   };
 }
 

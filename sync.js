@@ -305,4 +305,22 @@ export class CloudSyncManager {
       })
       .subscribe();
   }
+
+  // Public Feedback & Bug Reports -> saved to public.sopan_feedback
+  async submitFeedback({ senderName, examName, category, message }) {
+    if (!this.client || !navigator.onLine) {
+      throw new Error('Cloud feedback is offline. Make sure your Supabase key is connected and you are online.');
+    }
+    const { error } = await this.client
+      .from('sopan_feedback')
+      .insert({
+        user_id: this.user?.id || null,
+        sender_name: senderName || 'Anonymous',
+        exam_name: examName || 'General',
+        category: category || 'Feedback',
+        message
+      });
+    if (error) throw error;
+    return true;
+  }
 }

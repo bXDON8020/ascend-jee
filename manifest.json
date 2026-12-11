@@ -1,13 +1,13 @@
 {
-  "name": "ASCEND \u2014 JEE Preparation & Performance",
-  "short_name": "ASCEND",
-  "description": "Prepare with Purpose. Rise with Performance. Offline-first, cloud-synced JEE Main preparation system.",
+  "name": "Sopan \u2014 Prepare with Purpose. Rise with Performance.",
+  "short_name": "Sopan",
+  "description": "Indian multi-exam study tracker, PYQ & Boss Arena, revision engine, leaderboards, and student productivity platform.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0b1020",
-  "theme_color": "#0b1020",
+  "background_color": "#0b101b",
+  "theme_color": "#0b101b",
   "icons": [
     {
       "src": "./icons/icon-192.png",

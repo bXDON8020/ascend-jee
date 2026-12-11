@@ -1,9 +1,10 @@
-const CACHE_NAME = 'ascend-pwa-v4';
+const CACHE_NAME = 'sopan-pwa-v1';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './data.js',
+  './audio.js',
   './storage.js',
   './sync.js',
   './app.js',
@@ -29,7 +30,12 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (url.hostname.includes('supabase.co') || url.hostname.includes('youtube.com') || url.hostname.includes('ytimg.com') || event.request.method !== 'GET') {
+  if (
+    url.hostname.includes('supabase.co') ||
+    url.hostname.includes('youtube.com') ||
+    url.hostname.includes('ytimg.com') ||
+    event.request.method !== 'GET'
+  ) {
     return;
   }
   event.respondWith(

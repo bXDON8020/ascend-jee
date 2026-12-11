@@ -1,33 +1,69 @@
-// ASCEND v2 IndexedDB Persistent Local Store
-// 100% backward-compatible with existing Supabase cloud rows.
+// SOPAN Persistent State Store (Seamless Cloud-First + Offline IndexedDB Fallback)
 
-const DB_NAME = 'ascend_jee_db';
+import { DEFAULT_CAMPAIGN_START, DEFAULT_CAMPAIGN_END, getStarterChaptersForExam } from './data.js';
+
+const DB_NAME = 'sopan_study_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv';
-const STATE_KEY = 'ascend_state_v1';
-const CLOUD_CFG_KEY = 'ascend_cloud_cfg_v1';
+const STATE_KEY = 'sopan_state_v1';
+
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 export function createFreshState() {
   return {
-    schemaVersion: 3,
-    appName: 'ASCEND',
+    schemaVersion: 4,
+    appName: 'SOPAN',
     updatedAt: new Date().toISOString(),
+    onboarded: false,
+    tourDone: false,
+    profile: {
+      nickname: 'Aspirant',
+      avatar: '🎯',
+      avatarPhoto: '',
+      state: 'All India',
+      district: 'General',
+      examId: 'jee-main',
+      examName: 'JEE Main',
+      subjects: ['Physics', 'Chemistry', 'Mathematics'],
+      prepStart: todayIso(),
+      prepEnd: DEFAULT_CAMPAIGN_END,
+      activeBanner: 'emerald',
+      activeBadge: ''
+    },
     xp: 0,
+    coins: 50,
     awardedXpIds: {},
+    ownedItems: {
+      accents: ['emerald'],
+      banners: ['emerald'],
+      badges: [],
+      cards: ['kalam', 'vivekananda']
+    },
+    customChapters: [],
     activeChapterId: 'phy-units',
-    lectures: {},       // { [chapterId]: { totalSec, intervalMin, ytUrl, ytId, ytTopics: [{id, timeSec, title, done}], checkpoints: [...] } }
-    subtopicsDone: {},  // { [chapterId]: { [subtopicIdx]: true } }
-    customFormulas: {}, // { [chapterId]: [{ id, text, createdAt }] }
+    lectures: {},
+    subtopicsDone: {},
+    customFormulas: {},
     exercises: [],
     bosses: [],
     mistakes: [],
     reviewLater: [],
     revisions: {},
-    mockTests: [],      // includes subjectOrder: 'Chem → Phy → Math' etc.
+    mockTests: [],
     chapterMeta: {},
     objectives: [],
     achievements: [],
     activityLog: [],
+    localFeed: [],
+    wellbeing: {
+      activeSecToday: 0,
+      driftSecToday: 0,
+      driftDate: todayIso(),
+      distractionLogs: []
+    },
     streakMeta: {
       shields: 0,
       lastShieldDayCount: 0,
@@ -36,13 +72,29 @@ export function createFreshState() {
     settings: {
       theme: 'dark',
       accent: 'emerald',
+      wallpaper: 'auto',
+      fontSize: 'normal',
+      soundEnabled: true,
+      showInspirationCards: true,
+      breathingEnabled: true,
       defaultBatchSize: 15,
       defaultCountdownSec: 120,
       remindersEnabled: false,
-      driftNudgeEnabled: false,
-      lastReminderSlots: {} // { '2026-12-03-morning': true }
+      driftNudgeEnabled: true,
+      sleepBedtime: '23:00',
+      sleepWake: '06:00',
+      sleepReminderEnabled: false,
+      appLockPin: '',
+      language: 'en',
+      lastReminderSlots: {}
     }
   };
+}
+
+export function getAllChaptersForState(st) {
+  const base = getStarterChaptersForExam(st.profile?.examId || 'jee-main', st.profile?.subjects || []);
+  const custom = Array.isArray(st.customChapters) ? st.customChapters : [];
+  return [...base, ...custom];
 }
 
 function openDB() {
@@ -51,20 +103,26 @@ function openDB() {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME);
-      }
+      if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-function mergeWithDefaults(val) {
+export function mergeWithDefaults(val = {}) {
   const base = createFreshState();
   return {
     ...base,
     ...val,
+    profile: { ...base.profile, ...(val.profile || {}) },
+    ownedItems: {
+      accents: val.ownedItems?.accents || base.ownedItems.accents,
+      banners: val.ownedItems?.banners || base.ownedItems.banners,
+      badges: val.ownedItems?.badges || base.ownedItems.badges,
+      cards: val.ownedItems?.cards || base.ownedItems.cards
+    },
+    wellbeing: { ...base.wellbeing, ...(val.wellbeing || {}) },
     streakMeta: { ...base.streakMeta, ...(val.streakMeta || {}) },
     settings: { ...base.settings, ...(val.settings || {}) }
   };
@@ -80,9 +138,7 @@ export async function loadLocalState() {
       req.onerror = () => reject(req.error);
     });
     if (val && typeof val === 'object') return mergeWithDefaults(val);
-  } catch (err) {
-    console.warn('IndexedDB read fallback:', err);
-  }
+  } catch {}
   try {
     const raw = localStorage.getItem(STATE_KEY);
     if (raw) return mergeWithDefaults(JSON.parse(raw));
@@ -100,56 +156,38 @@ export async function saveLocalState(state) {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-  } catch (err) {
-    console.warn('IndexedDB write fallback:', err);
-  }
+  } catch {}
   try {
     localStorage.setItem(STATE_KEY, JSON.stringify(state));
   } catch {}
 }
 
-export function loadCloudConfig() {
-  const defaults = {
-    supabaseUrl: 'https://gsrvnhfievcdrvccooqc.supabase.co',
-    supabaseAnonKey: ''
-  };
-  try {
-    const raw = localStorage.getItem(CLOUD_CFG_KEY);
-    if (raw) return { ...defaults, ...JSON.parse(raw) };
-  } catch {}
-  return defaults;
+export function clearLocalState() {
+  try { localStorage.removeItem(STATE_KEY); } catch {}
+  try { indexedDB.deleteDatabase(DB_NAME); } catch {}
 }
 
-export function saveCloudConfig(cfg) {
-  localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cfg));
-}
-
-export function migrateLegacyJeeQuest(legacyObj, currentState) {
-  const merged = structuredClone(currentState);
-  if (typeof legacyObj.xp === 'number' && legacyObj.xp > merged.xp) {
-    merged.xp = legacyObj.xp;
-  }
-  if (Array.isArray(legacyObj.bosses)) {
-    for (const b of legacyObj.bosses) {
-      const id = `legacy-boss-${b.chapter}-${b.date}-${b.correct}`;
-      if (!merged.bosses.some((x) => x.id === id)) {
-        merged.bosses.push({
-          id,
-          chapterId: '',
-          subject: 'General',
-          type: 'Chapter Boss',
-          totalQ: b.q || 0,
-          correct: b.correct || 0,
-          incorrect: Math.max(0, (b.q || 0) - (b.correct || 0)),
-          unattempted: 0,
-          accuracy: b.pct || 0,
-          timeSec: (b.time || 0) * 60,
-          dateIso: new Date().toISOString(),
-          legacyChapterName: b.chapter
-        });
+export function migrateLegacyBackup(parsed, currentState) {
+  if (parsed.appName === 'SOPAN') return mergeWithDefaults(parsed);
+  if (parsed.appName === 'ASCEND') {
+    const merged = mergeWithDefaults({
+      ...currentState,
+      ...parsed,
+      appName: 'SOPAN',
+      onboarded: true,
+      profile: {
+        ...currentState.profile,
+        examId: 'jee-main',
+        examName: 'JEE Main',
+        subjects: ['Physics', 'Chemistry', 'Mathematics'],
+        prepStart: DEFAULT_CAMPAIGN_START,
+        prepEnd: DEFAULT_CAMPAIGN_END
       }
-    }
+    });
+    merged.coins = Math.max(merged.coins || 0, Math.round((merged.xp || 0) * 0.5) + 50);
+    return merged;
   }
-  merged.updatedAt = new Date().toISOString();
+  const merged = structuredClone(currentState);
+  if (typeof parsed.xp === 'number' && parsed.xp > merged.xp) merged.xp = parsed.xp;
   return merged;
 }

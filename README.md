@@ -1,34 +1,20 @@
-# ASCEND — JEE Preparation & Performance PWA
-**Prepare with Purpose. Rise with Performance.**
+# SOPAN — Prepare with Purpose. Rise with Performance.
 
-An offline-first, cloud-synced Progressive Web App (PWA) for JEE Main preparation, built for **Android 15** and **Windows 11**.
+Public, offline-first, cloud-synced multi-exam student productivity web app & installable PWA.
 
-## Files Included
-- `index.html` — Main app entry point
-- `styles.css` — Dark/Light themes, unlockable accents, responsive desktop & mobile layouts
-- `data.js` — Verified JEE Main syllabus, preserved priority tiers, Physics → Chemistry → Mathematics rotation
-- `storage.js` — Offline-first IndexedDB storage + legacy JSON migration
-- `sync.js` — Supabase JS v2 Google OAuth + real-time cloud sync (`public.jee_quest_progress`)
-- `app.js` — Full application logic (Dashboard, Chapter Map, Lecture, PYQ & Boss Arena, Chapter Study, Revision Arena, Mock Tests, Statistics & Study Calendar)
-- `manifest.json` & `sw.js` — Installable PWA configuration and offline asset caching
-- `icons/` — 192px, 512px, and maskable PNG app icons
-- `supabase_schema.sql` — SQL schema & Row Level Security policies
+## 3-Step Launch Checklist (Free / Rs. 0)
 
-## Quick Deployment (Free HTTPS via GitHub Pages)
-1. Create a **new public GitHub repository** (e.g., `ascend-jee`) for a fresh start.
-2. Unzip `ascend-jee-pwa.zip` and upload all files inside `ascend-jee-pwa/` (including the `icons/` folder) to the root of the repository.
-3. Open **Settings → Pages**, set **Deploy from a branch** → `main` → `/ (root)` → **Save**.
-4. Wait ~1 minute for your HTTPS URL: `https://<YOUR-USERNAME>.github.io/ascend-jee/`.
+1. **Run SQL in Supabase:**
+   - Open your Supabase Dashboard -> **SQL Editor** -> paste `supabase_schema.sql` -> click **Run**.
+2. **Paste your Public Anon Key ONCE (so users never see any setup box):**
+   - Open `sync.js` and replace `PASTE_YOUR_SUPABASE_PUBLIC_ANON_KEY_HERE` on line 5 with your Supabase **anon / publishable** key (never `service_role`).
+   - Check `SUPABASE_URL` on line 4 matches your Supabase project URL.
+3. **Host Free (Cloudflare Pages / Vercel / GitHub Pages):**
+   - Upload all files inside `sopan-app/` (including `icons/` and `.nojekyll`) to your GitHub repository.
+   - Connect the repo to **Cloudflare Pages** or **Vercel** (or enable GitHub Pages).
+   - In Supabase -> **Authentication -> URL Configuration**, add your live URL to **Site URL** and **Redirect URLs** (`https://your-site/**`).
 
-## Connect Your Existing Supabase Project (`lggghsqmapwojtkgxcrl`)
-1. In Supabase Dashboard → **Authentication → URL Configuration**:
-   - Set **Site URL** to `https://<YOUR-USERNAME>.github.io/ascend-jee/`
-   - Add `https://<YOUR-USERNAME>.github.io/ascend-jee/**` to **Redirect URLs**.
-2. In **Authentication → Providers → Google**, verify Google is enabled with callback `https://lggghsqmapwojtkgxcrl.supabase.co/auth/v1/callback`.
-3. In **SQL Editor**, run `supabase_schema.sql` if you haven't already verified RLS and Realtime on `public.jee_quest_progress`.
-4. Copy your **anon / publishable key** from **Project Settings → API** (NEVER copy `service_role`).
-5. Open your hosted ASCEND URL, click **☁️ Cloud Sync → Supabase Project Connection**, paste the anon key, click **Save Cloud Settings**, and click **Continue with Google**.
-
-## Install as an App
-- **Android 15 (Chrome):** Open your GitHub Pages URL → tap the `⋮` menu → **Install app** (or **Add to Home screen**).
-- **Windows 11 (Chrome / Edge):** Open the URL → click the **Install icon** in the address bar (or the **📲 Install** button in the sidebar).
+## Build Auto-Updating Android APK (Optional, Free)
+- Paste your live root URL into `https://www.pwabuilder.com` -> Package for Android (TWA).
+- Upload `assetlinks.json` into `.well-known/assetlinks.json` in your repo.
+- Future website edits auto-update installed phones whenever you bump `CACHE_NAME` in `sw.js`.

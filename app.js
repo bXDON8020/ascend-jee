@@ -5,13 +5,13 @@ import {
   AI_PACERS, EXERCISE_SOURCES, BOSS_TYPES, SUBJECT_ORDERS,
   INDEPENDENCE_LEVELS, MISTAKE_REASONS,
   getExamById, getLadderForExam, getChapterConcepts, getRotationQueueFromList
-} from './data.js';
+} from './data.js?v=6';
 import {
   createFreshState, loadLocalState, saveLocalState, clearLocalState,
   mergeWithDefaults, getAllChaptersForState, restoreBackupJson
-} from './storage.js';
-import { CloudSyncManager } from './sync.js';
-import { playSound, triggerCelebration } from './audio.js';
+} from './storage.js?v=6';
+import { CloudSyncManager } from './sync.js?v=6';
+import { playSound, triggerCelebration } from './audio.js?v=6';
 
 let state = createFreshState();
 let currentView = 'dashboard';
@@ -488,15 +488,15 @@ function renderOnboardingStep() {
           <circle cx="54" cy="40" r="8" stroke="#e9effa" stroke-width="2.5"/>
           <path d="M54 48v16M54 53l12-6M54 53l-10 7M54 64l-8 12M54 64l9 10" stroke="#e9effa" stroke-width="2.5" stroke-linecap="round"/>
         </svg>
-        <span class="badge must">🪜 SOPAN · STEP BY STEP TO THE TOP</span>
-        <h2 style="font-size:24px;margin:12px 0 8px">It is powerful that you showed up today. 🔥</h2>
-        <p class="muted">Every topper started with one honest chapter, one timed sprint, and one promise kept. Commit to your goal—Sopan will turn your daily discipline into visible momentum.</p>
+        <span class="badge must">SOPAN</span>
+        <h2 style="font-size:24px;margin:12px 0 8px">Welcome to SOPAN</h2>
+        <p class="muted">Track your syllabus, lectures, practice timers, revisions, and mock tests in one place.</p>
         <div class="grid-3 mt-2 mb-2" style="text-align:left">
-          <div class="stat-card"><div class="label">🎯 Focus Engine</div><div class="small mt-1">Breathing start, huge timers, YouTube checkpoints & Commitment Lock.</div></div>
-          <div class="stat-card"><div class="label">⚔️ Real Gamification</div><div class="small mt-1">Field rank ladders, XP to Coins, 3D cards & 1v1 Battlegrounds.</div></div>
-          <div class="stat-card"><div class="label">☁️ Seamless Sync</div><div class="small mt-1">Auto cloud backup + Indian exam leaderboards & community feed.</div></div>
+          <div class="stat-card"><div class="label">🎯 Study Tools</div><div class="small mt-1">YouTube lecture checkpoints, practice timers, and focus lock.</div></div>
+          <div class="stat-card"><div class="label">🏆 Leagues & XP</div><div class="small mt-1">Game rank tiers, XP to Coins store, achievements, and 1v1 sprints.</div></div>
+          <div class="stat-card"><div class="label">☁️ Cloud Sync</div><div class="small mt-1">Automatic Google sync, leaderboards, and student feed.</div></div>
         </div>
-        <button class="btn btn-lg" id="obNext0">See How It Works →</button>
+        <button class="btn btn-lg" id="obNext0">Continue →</button>
       </div>
     `;
     ov.querySelector('#obNext0').onclick = () => { playSound('click', true); obStep = 1; renderOnboardingStep(); };
@@ -507,7 +507,7 @@ function renderOnboardingStep() {
     ov.innerHTML = `
       <div class="story-card">
         <div class="row space-between mb-1"><span class="badge must">Step 1 of 2 · Your Target</span><span class="small muted">Choose exam & identity</span></div>
-        <h2>Who are you & what are you conquering?</h2>
+        <h2>Profile & Target Exam</h2>
         <div class="grid-3 mt-2 mb-2">
           <label class="field">Your Nickname<input type="text" id="obNick" placeholder="e.g. Arjun / Diya" value="${esc(obDraft.nickname)}" /></label>
           <label class="field">State (Leaderboard)<select id="obState">${INDIAN_STATES.map((s) => `<option ${obDraft.state === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
@@ -574,13 +574,13 @@ function renderOnboardingStep() {
         </div>
 
         <div class="verified-card-box">
-          <div style="font-weight:750">💪 ${daysLeft} days is enough to transform your rank.</div>
-          <div class="small muted mt-1">Stay consistent every 3-day cycle. Sopan will calculate your exact daily targets from these dates.</div>
+          <div style="font-weight:750">${daysLeft} days until target date</div>
+          <div class="small muted mt-1">Daily targets and revision dates will automatically align with these dates.</div>
         </div>
 
         <div class="row space-between mt-2">
           <button class="btn btn-secondary" id="obBack2">← Back</button>
-          <button class="btn btn-lg" id="obFinish">🚀 Let's Go — Enter Sopan</button>
+          <button class="btn btn-lg" id="obFinish">Start →</button>
         </div>
       </div>
     `;
@@ -655,7 +655,7 @@ function runBreathingGuide(onDone) {
           <div style="font-size:48px">${p.emoji}</div>
         </div>
         <h2 style="margin:8px 0">${p.label}</h2>
-        <div class="small muted mb-2">Calm breathing lowers silly mistakes and negative-mark bleed.</div>
+        <div class="small muted mb-2">Follow the ring before starting.</div>
         <button class="btn btn-secondary btn-sm" id="skipBreathBtn">Skip & Start Now →</button>
       </div>
     `;
@@ -946,7 +946,7 @@ function renderDashboard(el) {
 
     <div class="grid-2">
       <section class="panel">
-        <div class="panel-header"><h3>45-Day Consistency Heatmap</h3><span class="small muted">Keep every tile green</span></div>
+        <div class="panel-header"><h3>45-Day Activity Heatmap</h3><span class="small muted">Daily activity log</span></div>
         <div class="heatmap-grid">${buildCampaignHeatmapHtml()}</div>
       </section>
       <section class="panel">
@@ -1001,7 +1001,7 @@ function renderDashboard(el) {
     title: `${state.profile.examName} Progress Snapshot`,
     headline: `${state.xp} XP · 🔥 ${streak}d Streak`,
     subline: `${rank.badge} ${rank.name} · ${pace.todayPyqs} Qs today · ${readiness.score}% Readiness`,
-    defaultCaption: `Day ${camp.day} of my ${state.profile.examName} grind on SOPAN! 🔥`
+    defaultCaption: `Day ${camp.day} — ${state.profile.examName} progress`
   });
   el.querySelectorAll('[data-obj-toggle]').forEach((cb) => {
     cb.onchange = () => {
@@ -1373,7 +1373,7 @@ function renderLecture(el) {
         cp.doneAt = new Date().toISOString();
         awardXpOnce(`lec-${cp.id}`, Math.max(2, Math.round(cp.durSec / 300)), `Checkpoint (${ch.name})`, cb);
         logActivity('lecture', `Lecture checkpoint (${fmtTime(cp.durSec)}) — ${ch.name}`, ch.id);
-        setMomentum(`${ch.name} — Checkpoint Complete!`, 'Momentum is active. Jump into PYQs while the concept is fresh.', [{ label: '⚔️ Practice PYQs', fn: () => setView('arena') }]);
+        setMomentum(`${ch.name} — Checkpoint Saved`, 'Ready to practice questions for this chapter?', [{ label: '⚔️ Practice Arena', fn: () => setView('arena') }]);
       }
       commitState(); renderLecture(el);
     };
@@ -1464,7 +1464,7 @@ function renderArena(el) {
     el.innerHTML = `
       <section class="panel flow-glow" style="text-align:center">
         <span class="badge must">🎉 Batch ${b.batchNum} Cleared</span>
-        <h2 class="mt-1">${b.incorrect === 0 ? 'Zero Negative Bleed — Surgical Precision!' : `Strong Discipline — ${b.count} Questions Logged`}</h2>
+        <h2 class="mt-1">${b.count} Questions Logged (${b.accuracy}% Accuracy)</h2>
         <div class="grid-4 mt-2 mb-2">
           <div class="stat-card"><div class="label">Correct</div><div class="val">${b.correct}</div></div>
           <div class="stat-card"><div class="label">Incorrect</div><div class="val">${b.incorrect}</div></div>
@@ -1952,7 +1952,7 @@ function renderMockTests(el) {
   `;
   const scSel = el.querySelector('#mkScheme'), custBox = el.querySelector('#mkCustomBox');
   scSel.onchange = () => { custBox.hidden = scSel.value !== 'custom'; };
-  el.querySelector('#mockBreathBtn').onclick = () => runBreathingGuide(() => showToast('Mind calm — crush this mock!'));
+  el.querySelector('#mockBreathBtn').onclick = () => runBreathingGuide(() => showToast('Breathing exercise complete.'));
   el.querySelector('#saveMockBtn').onclick = (e) => {
     const name = el.querySelector('#mkName').value.trim();
     if (!name) return showToast('Enter a test name.');
@@ -2151,7 +2151,7 @@ async function renderCommunity(el) {
     title: `${state.profile.examName} Progress`,
     headline: `${state.xp} XP · ${getRank(state.xp).name}`,
     subline: `🔥 ${computeStreak()}d Streak · ${state.exercises.reduce((s, e) => s + e.questions.length, 0)} Total PYQs`,
-    defaultCaption: `Showing up every day on SOPAN! 🪜`
+    defaultCaption: `${state.profile.examName} progress update`
   });
   el.querySelector('#publishPostBtn').onclick = async () => {
     const txt = el.querySelector('#feedPostText').value.trim();
@@ -2610,7 +2610,7 @@ function renderSettings(el) {
     } catch { showToast('Invalid JSON backup file.'); }
   };
   el.querySelector('#setShareApp').onclick = async () => {
-    const shareData = { title: 'SOPAN — Student Productivity & Exam Tracker', text: 'Track JEE, NEET, UPSC, SSC, CFA & more step by step on SOPAN!', url: window.location.href };
+    const shareData = { title: 'SOPAN — Student Productivity & Exam Tracker', text: 'Track JEE, NEET, UPSC, SSC, CA, CFA and more on SOPAN.', url: window.location.href };
     if (navigator.share) { try { await navigator.share(shareData); return; } catch {} }
     navigator.clipboard?.writeText(window.location.href);
     showToast('SOPAN link copied — share with your friends!');
@@ -2629,6 +2629,7 @@ function renderSettings(el) {
         const btn = box.querySelector('#sendBugOk');
         btn.disabled = true; btn.textContent = 'Sending...';
         try {
+          if (typeof syncManager.submitFeedback !== 'function') throw new Error('Update sync.js to enable feedback.');
           await syncManager.submitFeedback({
             senderName: state.profile.nickname || 'Anonymous',
             examName: state.profile.examName || 'General',
@@ -2649,7 +2650,7 @@ function renderSettings(el) {
   el.querySelector('#setAboutBtn').onclick = () => showInfoModal(
     '🪜 About SOPAN',
     '<p class="small"><strong>SOPAN</strong> started when <strong>Bichitra Das (aka baDON)</strong> was studying one day and suddenly got the idea to build a clean space to track preparation. After building and using it personally for a week, the idea grew—so it is now open for every student who wants a focused way to track their goals.</p>' +
-    '<p class="small mt-1">At the end of the day, <strong>you still have to put in the study hours</strong>—this app is simply here to save your progress and keep your momentum moving.</p>' +
+    '<p class="small mt-1">At the end of the day, <strong>you still have to study</strong>—this app is simply here to save and track your progress.</p>' +
     '<p class="small muted mt-1">This is my first AI-coded website: all the ideas and vision are mine, while the code itself was built with the help of <strong>Gemini, ChatGPT, and Claude</strong>.</p>'
   );
 }
@@ -2697,7 +2698,7 @@ function checkTimersAndReminders() {
       const studied = state.activityLog.some((a) => todayKey(new Date(a.ts)) === tk);
       state.settings.lastReminderSlots[key] = true;
       commitState();
-      if (!studied) sendNotice('🪜 SOPAN Check-In', 'Ready for a quick win? Complete 1 lecture checkpoint or 10 practice questions to keep your streak alive!');
+      if (!studied) sendNotice('SOPAN Reminder', 'No study activity logged yet today.');
     }
   }
 }
@@ -2725,50 +2726,61 @@ function showPinLockIfNeeded() {
 
 // ================= BOOTSTRAP =================
 async function init() {
-  state = await loadLocalState();
-  const urlView = new URLSearchParams(window.location.search).get('view');
-  if (urlView && ['dashboard', 'chapters', 'lecture', 'arena', 'study', 'revision', 'mocks', 'community', 'leaderboard', 'profile', 'stats', 'settings'].includes(urlView)) {
-    currentView = urlView;
-  }
-  applyVisualSettings();
-  renderAll();
-  showPinLockIfNeeded();
-  if (!state.onboarded) showOnboarding();
+  window.__SOPAN_BOOTED = true;
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+  // Bind shell navigation FIRST so buttons always work
+  document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => setView(b.dataset.view); });
+  const mobMore = document.getElementById('mobileMoreBtn');
+  if (mobMore) mobMore.onclick = () => { const s = document.getElementById('mobileMoreSheet'); s.hidden = !s.hidden; };
+  const themeBtn = document.getElementById('themeToggleBtn');
+  if (themeBtn) themeBtn.onclick = () => { state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark'; applyVisualSettings(); commitState(); };
+
+  const openAcc = () => {
+    if (syncManager.user) return setView('settings');
+    showInfoModal('☁️ Sign In', '<p class="small muted">Sign in with Google for automatic cloud sync, 1v1 battles, and community feed.</p><button class="btn btn-lg mt-2" id="modalGoogleBtn" style="width:100%">Continue with Google</button>', (box) => {
+      box.querySelector('#modalGoogleBtn').onclick = () => syncManager.signInWithGoogle().catch((e) => showToast(e.message));
+    });
+  };
+  const acc1 = document.getElementById('openAccountBtn'); if (acc1) acc1.onclick = openAcc;
+  const acc2 = document.getElementById('topAccountBtn'); if (acc2) acc2.onclick = openAcc;
+  const pill = document.getElementById('minTimerPill');
+  if (pill) pill.onclick = () => {
+    timerMinimized = false; pill.hidden = true;
+    setView(activeSession ? 'arena' : 'lecture');
+  };
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault(); deferredInstallPrompt = e;
     const btn = document.getElementById('installPwaBtn'); if (btn) btn.hidden = false;
   });
-  document.getElementById('installPwaBtn').onclick = async () => {
+  const instBtn = document.getElementById('installPwaBtn');
+  if (instBtn) instBtn.onclick = async () => {
     if (!deferredInstallPrompt) return;
     deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null; document.getElementById('installPwaBtn').hidden = true;
+    deferredInstallPrompt = null; instBtn.hidden = true;
   };
 
-  document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => setView(b.dataset.view); });
-  document.getElementById('mobileMoreBtn').onclick = () => { const s = document.getElementById('mobileMoreSheet'); s.hidden = !s.hidden; };
-  document.getElementById('themeToggleBtn').onclick = () => { state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark'; applyVisualSettings(); commitState(); };
-
-  const openAcc = () => {
-    if (syncManager.user) return setView('settings');
-    showInfoModal('☁️ Sign In for Auto Cloud Sync', '<p class="small muted">Sign in once with Google to sync automatically across all devices, join Live 1v1 Battles, and post to the Community Feed.</p><button class="btn btn-lg mt-2" id="modalGoogleBtn" style="width:100%">Continue with Google</button>', (box) => {
-      box.querySelector('#modalGoogleBtn').onclick = () => syncManager.signInWithGoogle().catch((e) => showToast(e.message));
-    });
-  };
-  document.getElementById('openAccountBtn').onclick = openAcc;
-  document.getElementById('topAccountBtn').onclick = openAcc;
-  document.getElementById('minTimerPill').onclick = () => {
-    timerMinimized = false; document.getElementById('minTimerPill').hidden = true;
-    setView(activeSession ? 'arena' : 'lecture');
-  };
+  try {
+    state = await loadLocalState();
+    const urlView = new URLSearchParams(window.location.search).get('view');
+    if (urlView && ['dashboard', 'chapters', 'lecture', 'arena', 'study', 'revision', 'mocks', 'community', 'leaderboard', 'profile', 'stats', 'settings'].includes(urlView)) {
+      currentView = urlView;
+    }
+    applyVisualSettings();
+    renderAll();
+    showPinLockIfNeeded();
+    if (!state.onboarded) showOnboarding();
+  } catch (err) {
+    console.error('SOPAN init error:', err);
+    const vc = document.getElementById('viewContainer');
+    if (vc) vc.innerHTML = `<section class="panel"><h2>Error Loading View</h2><p class="small muted">${esc(err?.message || String(err))}</p><button class="btn mt-1" onclick="window.__SOPAN_RESET_CACHE()">Clear Cache & Reload</button></section>`;
+  }
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       hiddenSinceMs = Date.now();
       if (activeSession || lecTimerRunning || commitmentActive) {
-        sendNotice('⚠️ That\'s not what you promised!', 'You left an active study session before finishing. Come back and complete your target!');
+        sendNotice('SOPAN Session Active', 'You left an active study session before finishing.');
       }
     } else {
       if (hiddenSinceMs) {
@@ -2776,7 +2788,7 @@ async function init() {
         if (awaySec > 5 && awaySec < 7200) state.wellbeing.driftSecToday = (state.wellbeing.driftSecToday || 0) + awaySec;
         if ((activeSession || lecTimerRunning || commitmentActive) && awaySec > 4) {
           playSound('warn', soundOn());
-          showToast('⚠️ Welcome back — stay locked in and finish what you promised!');
+          showToast('Returned to active study session.');
         }
       }
       if (currentView === 'lecture') { const el = document.getElementById('viewContainer'); if (el) syncYtCheckpointsNow(getChapter(state.activeChapterId), el); }

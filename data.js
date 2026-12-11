@@ -183,11 +183,7 @@ export const CHAPTER_CONCEPTS = {
     subtopics: ['SI Units & Dimensions', 'Dimensional Analysis & Homogeneity', 'Significant Figures & Rounding', 'Error Propagation (Relative & % Error)', 'Vernier Callipers & Screw Gauge']
   },
   'phy-current': {
-    subtopics: ['Drift Velocity & Mobility', 'Ohm’s Law & Temperature Dependence of Resistivity', 'Series-Parallel & Symmetry Circuits', 'Kirchhoff’s Laws (KCL & KVL)', 'Cells in Series & Parallel', 'Wheatstone Bridge & Meter Bridge', 'Galvanometer to Ammeter / Voltmeter']',
-      'Power: P = VI = I²R = V²/R',
-      'Shunt for Ammeter: S = (I_g · G) / (I − I_g)',
-      'Series R for Voltmeter: R = (V / I_g) − G'
-    ]
+    subtopics: ['Drift Velocity & Mobility', 'Ohm’s Law & Temperature Dependence of Resistivity', 'Series-Parallel & Symmetry Circuits', 'Kirchhoff’s Laws (KCL & KVL)', 'Cells in Series & Parallel', 'Wheatstone Bridge & Meter Bridge', 'Galvanometer to Ammeter / Voltmeter']
   },
   'phy-dual': {
     subtopics: ['Photon Energy & Momentum', 'Radiation Pressure (Absorbing vs Reflecting)', 'Photoelectric Effect & Stopping Potential', 'Einstein’s Photoelectric Equation', 'de Broglie Wavelength (Particles & Accelerated Charges)']
@@ -217,10 +213,7 @@ export const CHAPTER_CONCEPTS = {
     subtopics: ['Werner’s Theory & Ligands (Denticity)', 'IUPAC Nomenclature of Complexes', 'Isomerism (Structural, Geometrical, Optical)', 'Valence Bond Theory (Inner vs Outer Orbital)', 'Crystal Field Theory (Octahedral & Tetrahedral CFSE)', 'Magnetic Moment & Colour']
   },
   'chem-kinetics': {
-    subtopics: ['Rate of Reaction & Order vs Molecularity', 'Zero Order Kinetics', 'First Order Kinetics & Half-Life', 'Pseudo First Order Reactions', 'Arrhenius Equation & Activation Energy'] = [A]₀ − kt,  t₁/₂ = [A]₀ / 2k',
-      'First Order: k = (2.303/t)·log([A]₀/[A]),  t₁/₂ = 0.693 / k',
-      'Arrhenius: k = A·e^(−E_a/RT)  |  log(k₂/k₁) = (E_a / 2.303R)(1/T₁ − 1/T₂)'
-    ]
+    subtopics: ['Rate of Reaction & Order vs Molecularity', 'Zero Order Kinetics', 'First Order Kinetics & Half-Life', 'Pseudo First Order Reactions', 'Arrhenius Equation & Activation Energy']
   },
   'chem-solutions': {
     subtopics: ['Concentration Terms (M, m, χ)', 'Henry’s Law & Solubility of Gases', 'Raoult’s Law (Ideal & Non-Ideal Solutions)', 'Colligative Properties (RLVP, ΔTb, ΔTf, π)', 'van’t Hoff Factor (i) & Abnormal Molar Mass']

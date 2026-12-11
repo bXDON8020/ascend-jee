@@ -43,6 +43,7 @@
 [data-accent="crimson"] { --accent: #fb7185; --accent-2: #f59e0b; }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body {
   margin: 0; padding: 0;
   background: radial-gradient(circle at top right, var(--accent-glow), transparent 48%), var(--bg);

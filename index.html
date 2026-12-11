@@ -4,12 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b101b" />
-  <meta name="description" content="SOPAN — Step by Step to the Top. Multi-exam preparation tracker, PYQ Arena, Revision Engine, Leaderboards, and Student Community." />
-  <title>SOPAN — Prepare with Purpose. Rise with Performance.</title>
+  <meta name="description" content="SOPAN — Multi-exam study and progress tracker." />
+  <title>SOPAN</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 </head>
 <body data-wallpaper="engineer">
@@ -17,10 +17,10 @@
     <!-- Desktop Sidebar -->
     <aside class="sidebar" aria-label="Primary navigation">
       <div class="brand">
-        <div class="brand-logo" aria-hidden="true">🪜</div>
+        <div class="brand-logo" aria-hidden="true">S</div>
         <div>
           <h1>SOPAN</h1>
-          <small>Step by Step to the Top</small>
+          <small>Exam Tracker</small>
         </div>
       </div>
 
@@ -34,7 +34,7 @@
         <button class="nav-btn" data-view="revision">🔁 Revision Arena</button>
         <button class="nav-btn" data-view="mocks">📝 Mock Tests</button>
 
-        <div class="nav-section-label">Rise & Compete</div>
+        <div class="nav-section-label">Community & Profile</div>
         <button class="nav-btn" data-view="community">💬 Feed & 1v1 Battle</button>
         <button class="nav-btn" data-view="leaderboard">🏆 Leagues & Ranks</button>
         <button class="nav-btn" data-view="profile">🪙 Profile & Coin Store</button>
@@ -72,7 +72,7 @@
     </main>
   </div>
 
-  <!-- Mobile Bottom Navigation (Minimalist 5 slots) -->
+  <!-- Mobile Bottom Navigation -->
   <nav class="mobile-nav" aria-label="Mobile navigation">
     <button data-view="dashboard" class="active"><span>🏠</span><span>Home</span></button>
     <button data-view="chapters"><span>🗺️</span><span>Map</span></button>
@@ -98,19 +98,13 @@
     <span class="badge must">Expand ↗</span>
   </div>
 
-  <!-- Onboarding Story & Exam Setup Overlay -->
+  <!-- Overlays -->
   <div class="fullscreen-overlay" id="onboardingOverlay" hidden></div>
-
-  <!-- Pre-Session Breathing Doodle Overlay -->
   <div class="fullscreen-overlay" id="breathingOverlay" hidden></div>
-
-  <!-- Web Hard Commitment Mode Overlay -->
   <div class="fullscreen-overlay" id="commitmentOverlay" hidden></div>
-
-  <!-- App PIN Lock Overlay -->
   <div class="fullscreen-overlay" id="pinLockOverlay" hidden></div>
 
-  <!-- Generic Modal (Account / Share Card / Legal / Tour) -->
+  <!-- Generic Modal -->
   <div class="modal-backdrop" id="appModal" hidden>
     <div class="modal-card" id="appModalCard"></div>
   </div>
@@ -124,7 +118,37 @@
         navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
       });
     }
+    window.__SOPAN_BOOTED = false;
+    window.__SOPAN_RESET_CACHE = async function () {
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          for (const r of regs) await r.unregister();
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          for (const k of keys) await caches.delete(k);
+        }
+      } catch (e) {}
+      location.reload();
+    };
+    window.addEventListener('error', function (ev) {
+      if (!window.__SOPAN_BOOTED) {
+        const vc = document.getElementById('viewContainer');
+        if (vc && !vc.innerHTML.trim()) {
+          vc.innerHTML = '<section class="panel"><h2>Update Required</h2><p class="small muted">' + (ev.message || 'Old cached file detected.') + '</p><button class="btn mt-1" onclick="window.__SOPAN_RESET_CACHE()">Clear Cache & Reload</button></section>';
+        }
+      }
+    });
+    setTimeout(function () {
+      if (!window.__SOPAN_BOOTED) {
+        const vc = document.getElementById('viewContainer');
+        if (vc && !vc.innerHTML.trim()) {
+          vc.innerHTML = '<section class="panel"><h2>Loading Interrupted</h2><p class="small muted">Your browser may still have an older cached version saved. Tap below to refresh cleanly.</p><button class="btn mt-1" onclick="window.__SOPAN_RESET_CACHE()">Clear Cache & Reload</button></section>';
+        }
+      }
+    }, 3500);
   </script>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=6"></script>
 </body>
 </html>

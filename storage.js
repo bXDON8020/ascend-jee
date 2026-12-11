@@ -1,6 +1,6 @@
 // SOPAN Persistent State Store (Seamless Cloud-First + Offline IndexedDB Fallback)
 
-import { DEFAULT_CAMPAIGN_START, DEFAULT_CAMPAIGN_END, getStarterChaptersForExam } from './data.js';
+import { DEFAULT_CAMPAIGN_START, DEFAULT_CAMPAIGN_END, getStarterChaptersForExam } from './data.js?v=6';
 
 const DB_NAME = 'sopan_study_db';
 const DB_VERSION = 1;
@@ -75,7 +75,7 @@ export function createFreshState() {
       wallpaper: 'auto',
       fontSize: 'normal',
       soundEnabled: true,
-      showInspirationCards: true,
+      showInspirationCards: false,
       breathingEnabled: true,
       defaultBatchSize: 15,
       defaultCountdownSec: 120,
@@ -171,3 +171,5 @@ export function restoreBackupJson(parsed, currentState) {
   if (!parsed || typeof parsed !== 'object') return currentState;
   return mergeWithDefaults(parsed);
 }
+
+export const migrateLegacyBackup = restoreBackupJson;

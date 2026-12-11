@@ -1,19 +1,17 @@
-const CACHE_NAME = 'sopan-pwa-v5';
+const CACHE_NAME = 'sopan-pwa-v6';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './data.js',
-  './audio.js',
-  './storage.js',
-  './sync.js',
-  './app.js',
+  './styles.css?v=6',
+  './data.js?v=6',
+  './audio.js?v=6',
+  './storage.js?v=6',
+  './sync.js?v=6',
+  './app.js?v=6',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './icon-maskable-512.png',
-  './screenshot-wide.png',
-  './screenshot-narrow.png'
+  './icon-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -32,6 +30,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Network-First so code updates appear immediately (never stuck on stale broken cache), offline fallback preserved
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (
@@ -42,34 +41,15 @@ self.addEventListener('fetch', (event) => {
   ) {
     return;
   }
-
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      fetch(event.request)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put('./index.html', copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match('./index.html'))
-    );
-    return;
-  }
-
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const fetchPromise = fetch(event.request)
-        .then((networkRes) => {
-          if (networkRes && networkRes.status === 200 && url.origin === self.location.origin) {
-            const copy = networkRes.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          }
-          return networkRes;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
-    })
+    fetch(event.request)
+      .then((networkRes) => {
+        if (networkRes && networkRes.status === 200 && url.origin === self.location.origin) {
+          const copy = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return networkRes;
+      })
+      .catch(() => caches.match(event.request).then((c) => c || (event.request.mode === 'navigate' ? caches.match('./index.html') : undefined)))
   );
 });

@@ -1,8 +1,8 @@
 {
   "id": "/ascend-jee/",
-  "name": "Sopan \u2014 Prepare with Purpose. Rise with Performance.",
+  "name": "Sopan",
   "short_name": "Sopan",
-  "description": "Indian multi-exam study tracker, PYQ & Boss Arena, revision engine, leaderboards, and student productivity platform.",
+  "description": "Multi-exam study tracker for Indian students.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -56,21 +56,21 @@
       "sizes": "1280x720",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "Sopan Command Center & PYQ Arena on Desktop"
+      "label": "Sopan Desktop Dashboard"
     },
     {
       "src": "screenshot-narrow.png",
       "sizes": "540x960",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Sopan Mobile Study Dashboard & Timer"
+      "label": "Sopan Mobile Dashboard"
     }
   ],
   "shortcuts": [
     {
       "name": "PYQ & Boss Arena",
       "short_name": "Arena",
-      "description": "Start a timed practice sprint",
+      "description": "Timed question practice",
       "url": "./index.html?view=arena",
       "icons": [
         {
@@ -83,7 +83,7 @@
     {
       "name": "Lecture Checkpoints",
       "short_name": "Lecture",
-      "description": "Watch YouTube lecture & track checkpoints",
+      "description": "YouTube lectures and checkpoints",
       "url": "./index.html?view=lecture",
       "icons": [
         {
@@ -96,7 +96,7 @@
     {
       "name": "Revision Arena",
       "short_name": "Revision",
-      "description": "Spaced revisions & 5-Minute Night Recall",
+      "description": "Spaced revisions and mistake notebook",
       "url": "./index.html?view=revision",
       "icons": [
         {
@@ -109,7 +109,7 @@
     {
       "name": "Mock Tests",
       "short_name": "Mocks",
-      "description": "Log and analyze mock test scores",
+      "description": "Mock test score log",
       "url": "./index.html?view=mocks",
       "icons": [
         {

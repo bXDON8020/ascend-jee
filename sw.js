@@ -1,23 +1,23 @@
-const CACHE_NAME = 'sopan-pwa-v7';
+const CACHE_NAME = 'sopan-pwa-v8';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './audio.js',
-  './data.js',
-  './storage.js',
-  './sync.js',
+  './styles.css?v=8',
+  './data.js?v=8',
+  './audio.js?v=8',
+  './storage.js?v=8',
+  './sync.js?v=8',
+  './app.js?v=8',
   './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png'
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(ASSETS))
+      .then((cache) => Promise.allSettled(ASSETS.map((url) => cache.add(url))))
       .then(() => self.skipWaiting())
   );
 });
@@ -25,34 +25,39 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
+// Network-First: fresh GitHub updates load immediately; offline cache serves seamlessly when offline
 self.addEventListener('fetch', (event) => {
-  const request = event.request;
-  if (request.method !== 'GET') return;
+  const req = event.request;
+  if (req.method !== 'GET') return;
 
-  const url = new URL(request.url);
-  // Keep authentication, cloud database and video traffic on the network.
+  const url = new URL(req.url);
   if (
     url.hostname.includes('supabase.co') ||
     url.hostname.includes('youtube.com') ||
     url.hostname.includes('ytimg.com') ||
     url.hostname.includes('jsdelivr.net')
-  ) return;
+  ) {
+    return;
+  }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request).then((response) => {
-        if (response && response.status === 200 && url.origin === self.location.origin) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+    fetch(req)
+      .then((networkRes) => {
+        if (networkRes && networkRes.status === 200 && url.origin === self.location.origin) {
+          const copy = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
         }
-        return response;
-      }).catch(() => cached);
-      return cached || network;
-    })
+        return networkRes;
+      })
+      .catch(() =>
+        caches.match(req).then((cached) =>
+          cached || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)
+        )
+      )
   );
 });

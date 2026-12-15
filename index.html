@@ -4,55 +4,57 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
-  <title>SOPAN — Study Performance Engine</title>
+  <meta name="description" content="SOPAN — Offline-first, cloud-synced study performance engine." />
+  <title>SOPAN</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
   <div class="app-shell">
     <!-- Left Navigation Rail -->
-    <aside class="sidebar">
-      <div class="profile-corner" id="sidebarProfileBtn" title="Open Game Lobby Profile">
-        <div class="avatar-ring" id="hudAvatar">⚡</div>
+    <aside class="sidebar" aria-label="Primary navigation">
+      <!-- Clean User Corner (Uploaded Photo or Minimal Silhouette + Name + Exam — NO SOPAN Logo) -->
+      <button type="button" class="profile-corner" id="sidebarProfileBtn" title="View Profile">
+        <div class="avatar-ring frame-fr-1" id="hudAvatarWrap"></div>
         <div class="profile-meta">
           <div class="profile-name" id="hudName">Aspirant</div>
-          <div class="profile-exam" id="hudExam">JEE Main · Jan 2027</div>
+          <div class="profile-exam" id="hudExam">JEE Main</div>
         </div>
-      </div>
+      </button>
 
-      <nav class="nav-list">
-        <button class="nav-btn active" data-view="dashboard"><span>🏠</span> Dashboard</button>
-        <button class="nav-btn" data-view="workspace"><span>⚡</span> Active Chapter</button>
-        <button class="nav-btn" data-view="chapters"><span>🗺️</span> Chapter Map</button>
-        <button class="nav-btn" data-view="practice"><span>⚔️</span> Question Practice</button>
-        <button class="nav-btn" data-view="revision"><span>🔁</span> Revision</button>
-        <button class="nav-btn" data-view="mocks"><span>📝</span> Mock Tests</button>
-        <button class="nav-btn" data-view="timer"><span>⏱️</span> Focus Timer</button>
-        <button class="nav-btn" data-view="leagues"><span>🏆</span> Leagues</button>
-        <button class="nav-btn" data-view="store"><span>🛍️</span> Store</button>
-        <button class="nav-btn" data-view="stats"><span>📊</span> Overall Stats</button>
+      <nav class="nav-list" id="desktopNav">
+        <button class="nav-btn active" data-view="dashboard"><span class="nav-ic">⌂</span> Dashboard</button>
+        <button class="nav-btn" data-view="workspace"><span class="nav-ic">▸</span> Active Chapter</button>
+        <button class="nav-btn" data-view="chapters"><span class="nav-ic">▤</span> Chapter Map</button>
+        <button class="nav-btn" data-view="practice"><span class="nav-ic">◈</span> Question Practice</button>
+        <button class="nav-btn" data-view="revision"><span class="nav-ic">↺</span> Revision</button>
+        <button class="nav-btn" data-view="mocks"><span class="nav-ic">◫</span> Mock Tests</button>
+        <button class="nav-btn" data-view="timer"><span class="nav-ic">◷</span> Focus Timer</button>
+        <button class="nav-btn" data-view="leagues"><span class="nav-ic">◆</span> Leagues</button>
+        <button class="nav-btn" data-view="store"><span class="nav-ic">◇</span> Store</button>
+        <button class="nav-btn" data-view="stats"><span class="nav-ic">▥</span> Overall Stats</button>
       </nav>
 
       <div class="sidebar-footer">
-        <button class="btn btn-sm" id="sidebarSignInBtn" style="width:100%">Sign In to Sync</button>
-        <button class="sync-pill" id="openCloudModalBtn" type="button" hidden>
+        <button type="button" class="btn btn-sm" id="sidebarSignInBtn" style="width:100%">Continue with Google</button>
+        <button type="button" class="sync-pill" id="openCloudModalBtn" hidden>
           <span class="row" style="gap:7px"><span class="sync-dot" id="syncDot"></span><span id="syncLabel">Synced</span></span>
-          <span>☁️</span>
+          <span class="small muted">Account</span>
         </button>
       </div>
     </aside>
 
     <!-- Main Stage -->
     <main class="main-content">
-      <!-- Persistent Global HUD (Visible across ALL tabs) -->
+      <!-- Persistent Global HUD (Visible across ALL tabs — No Overtake Bar here) -->
       <header class="global-hud">
         <div class="hud-left">
-          <button class="hud-chapter-pill" id="hudChapterBtn" title="Switch Active Chapter">
+          <button type="button" class="hud-chapter-pill" id="hudChapterBtn" title="Switch Active Chapter">
             <span class="pulse-dot"></span>
             <span id="hudActiveChapter">Units and Measurements</span>
             <span class="hud-subj-tag" id="hudActiveSubject">PHY</span>
@@ -60,23 +62,24 @@
         </div>
 
         <div class="hud-stats-line">
-          <button class="hud-stat" id="hudStreakBtn" title="Streak & Shields">
-            <span>🔥</span><span id="hudStreakVal">0d</span>
+          <button type="button" class="hud-stat" id="hudStreakBtn" title="Daily Streak & Shields">
+            <span class="hud-k">STRK</span><span id="hudStreakVal">0d</span>
           </button>
-          <button class="hud-stat" id="hudCoinsBtn" title="Open Store">
-            <span>🪙</span><span id="hudCoinsVal">0</span>
+          <button type="button" class="hud-stat" id="hudCoinsBtn" title="Open Store">
+            <span class="hud-k">COINS</span><span id="hudCoinsVal">120</span>
           </button>
-          <button class="hud-stat green" id="hudXpBtn" title="Open Leagues & Rank">
-            <span>⚡</span><span id="hudXpVal">1000 Elo</span>
+          <button type="button" class="hud-stat green" id="hudXpBtn" title="Open Leagues">
+            <span id="hudXpVal">1000 Elo</span>
           </button>
-          <button class="hud-stat notif-btn" id="notifBellBtn" title="Notifications">
-            <span>🔔</span><span class="notif-badge" id="notifBadge" hidden>0</span>
+          <button type="button" class="hud-stat notif-btn" id="notifBellBtn" title="Notifications" aria-label="Notifications">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+            <span class="notif-badge" id="notifBadge" hidden></span>
           </button>
         </div>
       </header>
-
-      <!-- Ghost Pacer Tension Bar -->
-      <div class="ghost-pacer-bar" id="ghostPacerBar"></div>
 
       <!-- Dynamic View Container -->
       <div id="viewContainer"></div>
@@ -84,70 +87,104 @@
   </div>
 
   <!-- Mobile Bottom Navigation -->
-  <nav class="mobile-nav">
-    <button class="active" data-view="dashboard"><span>🏠</span><span>Home</span></button>
-    <button data-view="workspace"><span>⚡</span><span>Active</span></button>
-    <button data-view="practice"><span>⚔️</span><span>Practice</span></button>
-    <button data-view="leagues"><span>🏆</span><span>Leagues</span></button>
-    <button id="mobileMoreBtn"><span>☰</span><span>More</span></button>
+  <nav class="mobile-nav" aria-label="Mobile navigation">
+    <button class="active" data-view="dashboard"><span class="m-ic">⌂</span><span>Home</span></button>
+    <button data-view="workspace"><span class="m-ic">▸</span><span>Active</span></button>
+    <button data-view="practice"><span class="m-ic">◈</span><span>Practice</span></button>
+    <button data-view="leagues"><span class="m-ic">◆</span><span>Leagues</span></button>
+    <button id="mobileMoreBtn"><span class="m-ic">☰</span><span>More</span></button>
   </nav>
 
   <div class="mobile-more-sheet" id="mobileMoreSheet" hidden>
-    <button class="btn btn-secondary btn-sm" data-view="chapters">🗺️ Chapter Map</button>
-    <button class="btn btn-secondary btn-sm" data-view="revision">🔁 Revision</button>
-    <button class="btn btn-secondary btn-sm" data-view="mocks">📝 Mock Tests</button>
-    <button class="btn btn-secondary btn-sm" data-view="timer">⏱️ Focus Timer</button>
-    <button class="btn btn-secondary btn-sm" data-view="store">🛍️ Store</button>
-    <button class="btn btn-secondary btn-sm" data-view="stats">📊 Overall Stats</button>
-    <button class="btn btn-secondary btn-sm" id="mobileProfileBtn">👤 Profile Lobby</button>
-    <button class="btn btn-secondary btn-sm" id="mobileCloudBtn">☁️ Account</button>
+    <button class="btn btn-secondary btn-sm" data-view="chapters">Chapter Map</button>
+    <button class="btn btn-secondary btn-sm" data-view="revision">Revision</button>
+    <button class="btn btn-secondary btn-sm" data-view="mocks">Mock Tests</button>
+    <button class="btn btn-secondary btn-sm" data-view="timer">Focus Timer</button>
+    <button class="btn btn-secondary btn-sm" data-view="store">Store</button>
+    <button class="btn btn-secondary btn-sm" data-view="stats">Overall Stats</button>
+    <button class="btn btn-secondary btn-sm" id="mobileProfileBtn">My Profile</button>
+    <button class="btn btn-secondary btn-sm" id="mobileCloudBtn">Account & Sync</button>
+  </div>
+
+  <!-- First-Time Onboarding Overlay -->
+  <div class="fullscreen-overlay" id="onboardingOverlay" hidden></div>
+
+  <!-- League Promotion Celebration Overlay -->
+  <div class="fullscreen-overlay" id="promotionOverlay" hidden></div>
+
+  <!-- 5-Minute Night Recall Overlay -->
+  <div class="fullscreen-overlay" id="nightRecallOverlay" hidden></div>
+
+  <!-- Game-Lobby Profile Showcase / Edit Modal -->
+  <div class="modal-backdrop" id="profileModal" hidden>
+    <div class="modal-card" id="profileModalBody" style="max-width:580px"></div>
   </div>
 
   <!-- Notifications Drawer Modal -->
   <div class="modal-backdrop" id="notifModal" hidden>
     <div class="modal-card">
       <div class="panel-header">
-        <h3>🔔 Notifications</h3>
+        <h3>Notifications</h3>
         <div class="row">
-          <button class="btn btn-secondary btn-sm" id="clearNotifBtn">Clear All</button>
-          <button class="btn btn-secondary btn-sm" id="closeNotifBtn">✕</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearNotifBtn">Clear All</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="closeNotifBtn">✕</button>
         </div>
       </div>
       <div id="notifModalBody"></div>
     </div>
   </div>
 
-  <!-- Cloud Sync Modal -->
+  <!-- Cloud Sync & Account Modal -->
   <div class="modal-backdrop" id="cloudModal" hidden>
     <div class="modal-card">
       <div class="panel-header">
-        <h3>☁️ Cloud Sync & Account</h3>
-        <button class="btn btn-secondary btn-sm" id="closeCloudModalBtn">✕</button>
+        <h3>Cloud Sync & Account</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="closeCloudModalBtn">✕</button>
       </div>
       <div id="cloudModalBody"></div>
     </div>
   </div>
 
-  <!-- Conflict Modal -->
-  <div class="modal-backdrop" id="conflictModal" hidden>
-    <div class="modal-card">
-      <h3>Sync Conflict Detected</h3>
-      <p class="small muted">Choose which copy of your progress to keep:</p>
-      <div id="conflictDetails" class="stat-card mb-2"></div>
-      <div class="row">
-        <button class="btn" id="keepCloudBtn" style="flex:1">Use Cloud Copy</button>
-        <button class="btn btn-secondary" id="keepLocalBtn" style="flex:1">Keep This Device</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Game-Lobby Profile / Onboarding Modal -->
-  <div class="modal-backdrop" id="profileModal" hidden>
-    <div class="modal-card" id="profileModalBody" style="max-width:600px"></div>
-  </div>
-
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="./app.js"></script>
+  <!-- Blank-Screen Recovery Failsafe & Service Worker Registration -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
+      });
+    }
+    window.__SOPAN_BOOTED = false;
+    window.__SOPAN_RESET_CACHE = async function () {
+      try {
+        if ('serviceWorker' in navigator) {
+          var regs = await navigator.serviceWorker.getRegistrations();
+          for (var i = 0; i < regs.length; i++) await regs[i].unregister();
+        }
+        if ('caches' in window) {
+          var keys = await caches.keys();
+          for (var j = 0; j < keys.length; j++) await caches.delete(keys[j]);
+        }
+      } catch (e) {}
+      location.reload();
+    };
+    window.addEventListener('error', function (ev) {
+      if (!window.__SOPAN_BOOTED) {
+        var vc = document.getElementById('viewContainer');
+        if (vc && !vc.innerHTML.trim()) {
+          vc.innerHTML = '<section class="panel"><h2>Update Needed</h2><p class="small muted">' + (ev.message || 'Stale cached script detected.') + '</p><button class="btn mt-1" onclick="window.__SOPAN_RESET_CACHE()">Clear Cache & Reload</button></section>';
+        }
+      }
+    });
+    setTimeout(function () {
+      if (!window.__SOPAN_BOOTED) {
+        var vc = document.getElementById('viewContainer');
+        if (vc && !vc.innerHTML.trim()) {
+          vc.innerHTML = '<section class="panel"><h2>Reload Required</h2><p class="small muted">An older cached version may be stuck. Tap below for a clean refresh.</p><button class="btn mt-1" onclick="window.__SOPAN_RESET_CACHE()">Clear Cache & Reload</button></section>';
+        }
+      }
+    }, 4000);
+  </script>
+  <script type="module" src="./app.js?v=8"></script>
 </body>
 </html>

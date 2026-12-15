@@ -1,17 +1,15 @@
-// SOPAN v8 Persistent Local Store (IndexedDB + localStorage with Legacy Migration)
+// SOPAN v9 Persistent Local Store (IndexedDB + localStorage with Legacy Migration)
 
-import { getStarterChaptersForExam } from './data.js?v=8';
+import { getStarterChaptersForExam } from './data.js?v=9';
 
 const DB_NAME = 'sopan_study_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv';
-const STATE_KEY = 'sopan_state_v8';
-
-const LEGACY_KEYS = ['sopan_state_v1', 'ascend_state_v1'];
+const STATE_KEY = 'sopan_state_v9';
 
 export function createFreshState() {
   return {
-    schemaVersion: 8,
+    schemaVersion: 9,
     appName: 'SOPAN',
     updatedAt: new Date().toISOString(),
     profile: {
@@ -19,16 +17,18 @@ export function createFreshState() {
       avatarPhoto: '',
       examId: 'jee-main',
       examName: 'JEE Main',
-      attemptLabel: 'Jan 2027 (Dropper)',
-      targetDate: '2027-01-22',
+      stageLabel: 'Dropper',
+      attemptLabel: 'Jan 2027',
+      prepEndDate: '2027-01-10',
+      targetDate: '2027-01-20',
       subjects: ['Physics', 'Chemistry', 'Mathematics'],
       state: 'Tripura',
       district: 'North Tripura',
       bio: 'Consistent daily execution.',
       onboarded: false
     },
-    xp: 1000,
-    coins: 120,
+    xp: 500, // Starts at Iron II (500 Elo); scales up to Legend (10,000+ Elo)
+    coins: 100,
     awardedXpIds: {},
     customChapters: [],
     activeChapterId: 'p1-phy-units',
@@ -47,7 +47,10 @@ export function createFreshState() {
     focusSessions: [],
     bounties: {},
     activeBoosters: {
-      coin2x: false
+      coin2x: false,
+      elo15x: false,
+      bountyDouble: false,
+      mock2x: false
     },
     notifications: [],
     store: {
@@ -60,16 +63,14 @@ export function createFreshState() {
     },
     activityLog: [],
     streakMeta: {
-      shields: 1,
-      lastShieldDayCount: 0,
-      shieldUsedDates: [],
+      claimedMilestones: [],
       lastOpenDate: '',
       comebackClaimedDate: ''
     },
     settings: {
       soundEnabled: true,
       defaultBatchSize: 15,
-      defaultCountdownSec: 120
+      defaultCountdownSec: 144
     }
   };
 }
@@ -94,16 +95,13 @@ function openDB(name = DB_NAME) {
 }
 
 function sanitizeBanner(val) {
-  if (typeof val === 'string' && /^bn-(10|[1-9])$/.test(val)) return val;
-  return 'bn-1';
+  return (typeof val === 'string' && /^bn-(10|[1-9])$/.test(val)) ? val : 'bn-1';
 }
 function sanitizeFrame(val) {
-  if (typeof val === 'string' && /^fr-[1-8]$/.test(val)) return val;
-  return 'fr-1';
+  return (typeof val === 'string' && /^fr-[1-8]$/.test(val)) ? val : 'fr-1';
 }
 function sanitizeCrest(val) {
-  if (typeof val === 'string' && /^cr-(10|[1-9])$/.test(val)) return val;
-  return 'cr-1';
+  return (typeof val === 'string' && /^cr-(10|[1-9])$/.test(val)) ? val : 'cr-1';
 }
 
 export function mergeWithDefaults(val = {}) {
@@ -111,6 +109,11 @@ export function mergeWithDefaults(val = {}) {
   const prof = { ...base.profile, ...(val.profile || {}) };
   if (!prof.name && prof.nickname && prof.nickname !== 'Aspirant') prof.name = prof.nickname;
   if (typeof val.onboarded === 'boolean' && !val.profile?.onboarded) prof.onboarded = val.onboarded;
+  if (!prof.prepEndDate && prof.targetDate) {
+    const d = new Date(`${prof.targetDate}T00:00:00`);
+    d.setDate(d.getDate() - 10);
+    prof.prepEndDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
 
   const stStore = { ...base.store, ...(val.store || {}) };
   stStore.equippedBanner = sanitizeBanner(stStore.equippedBanner);
@@ -124,7 +127,7 @@ export function mergeWithDefaults(val = {}) {
   return {
     ...base,
     ...val,
-    schemaVersion: 8,
+    schemaVersion: 9,
     appName: 'SOPAN',
     xp: Math.max(100, Number(val.xp ?? base.xp)),
     coins: Math.max(0, Number(val.coins ?? base.coins)),
@@ -144,7 +147,11 @@ export function mergeWithDefaults(val = {}) {
     notifications: Array.isArray(val.notifications) ? val.notifications : [],
     store: stStore,
     activityLog: Array.isArray(val.activityLog) ? val.activityLog : [],
-    streakMeta: { ...base.streakMeta, ...(val.streakMeta || {}) },
+    streakMeta: {
+      claimedMilestones: Array.isArray(val.streakMeta?.claimedMilestones) ? val.streakMeta.claimedMilestones : [],
+      lastOpenDate: val.streakMeta?.lastOpenDate || '',
+      comebackClaimedDate: val.streakMeta?.comebackClaimedDate || ''
+    },
     settings: { ...base.settings, ...(val.settings || {}) }
   };
 }
@@ -164,26 +171,19 @@ async function readIdbKey(dbName, key) {
 }
 
 export async function loadLocalState() {
-  // 1. Primary v8 IndexedDB
-  const v8 = await readIdbKey(DB_NAME, STATE_KEY);
-  if (v8 && typeof v8 === 'object') return mergeWithDefaults(v8);
+  const v9 = await readIdbKey(DB_NAME, STATE_KEY);
+  if (v9 && typeof v9 === 'object') return mergeWithDefaults(v9);
 
-  // 2. Primary v8 localStorage
   try {
     const raw = localStorage.getItem(STATE_KEY);
     if (raw) return mergeWithDefaults(JSON.parse(raw));
   } catch {}
 
-  // 3. Migrate gracefully from earlier SOPAN / ASCEND builds
-  const legacyV6 = await readIdbKey('sopan_study_db', 'sopan_state_v1');
-  if (legacyV6 && typeof legacyV6 === 'object') return mergeWithDefaults(legacyV6);
-
-  const legacyV5 = await readIdbKey('ascend_jee_db', 'ascend_state_v1');
-  if (legacyV5 && typeof legacyV5 === 'object') return mergeWithDefaults(legacyV5);
-
-  for (const k of LEGACY_KEYS) {
+  for (const [db, key] of [['sopan_study_db', 'sopan_state_v8'], ['sopan_study_db', 'sopan_state_v1'], ['ascend_jee_db', 'ascend_state_v1']]) {
+    const legacy = await readIdbKey(db, key);
+    if (legacy && typeof legacy === 'object') return mergeWithDefaults(legacy);
     try {
-      const raw = localStorage.getItem(k);
+      const raw = localStorage.getItem(key);
       if (raw) return mergeWithDefaults(JSON.parse(raw));
     } catch {}
   }
@@ -207,6 +207,12 @@ export async function saveLocalState(state) {
 }
 
 export function clearLocalState() {
-  try { localStorage.removeItem(STATE_KEY); } catch {}
+  try {
+    localStorage.removeItem(STATE_KEY);
+    localStorage.removeItem('sopan_state_v8');
+    localStorage.removeItem('sopan_state_v1');
+    localStorage.removeItem('ascend_state_v1');
+  } catch {}
   try { indexedDB.deleteDatabase(DB_NAME); } catch {}
+  try { indexedDB.deleteDatabase('ascend_jee_db'); } catch {}
 }

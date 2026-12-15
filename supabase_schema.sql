@@ -1,5 +1,5 @@
--- SOPAN v8 Public Multi-Exam Platform Schema (Supabase PostgreSQL + RLS + Realtime)
--- Safe to run on an existing project or a fresh Supabase database.
+-- SOPAN v9 Public Multi-Exam Platform Schema (Supabase PostgreSQL + RLS + Grants + Realtime)
+-- Run this once in Supabase Dashboard -> SQL Editor -> New Query -> Run
 
 -- 1. Public Student Profiles & Leaderboard Stats
 create table if not exists public.sopan_profiles (
@@ -11,11 +11,11 @@ create table if not exists public.sopan_profiles (
   exam_name text not null default 'JEE Main',
   state text not null default 'All India',
   district text not null default 'General',
-  xp integer not null default 1000,
-  coins integer not null default 120,
+  xp integer not null default 500,
+  coins integer not null default 100,
   streak integer not null default 0,
   study_seconds integer not null default 0,
-  rank_name text not null default 'Iron Initiate',
+  rank_name text not null default 'Iron II',
   active_banner text not null default 'bn-1',
   updated_at timestamptz not null default now()
 );
@@ -66,7 +66,7 @@ drop policy if exists "Users delete own progress" on public.sopan_progress;
 create policy "Users delete own progress"
 on public.sopan_progress for delete using (auth.uid() = user_id);
 
--- 3. User Feedback & Bug Reports
+-- 3. User Feedback, Bug Reports & Contact Messages
 create table if not exists public.sopan_feedback (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id) on delete set null,
@@ -83,7 +83,7 @@ drop policy if exists "Anyone can submit feedback" on public.sopan_feedback;
 create policy "Anyone can submit feedback"
 on public.sopan_feedback for insert with check (true);
 
--- Explicit Data API grants (Supabase 2026 best practice)
+-- Explicit Data API grants (fixes "permission denied for table sopan_progress")
 grant usage on schema public to anon, authenticated;
 grant select on public.sopan_profiles to anon, authenticated;
 grant insert, update, delete on public.sopan_profiles to authenticated;

@@ -1,4 +1,4 @@
-// SOPAN v8 Seamless Public Cloud Engine (Supabase JS v2 + Publishable Key)
+// SOPAN v9 Seamless Public Cloud Engine (Supabase JS v2 + Publishable Key)
 
 const SUPABASE_URL = 'https://gsrvnhfievcdrvccooqc.supabase.co';
 const SUPABASE_PUBLIC_KEY = 'sb_publishable_Xyi8G9LZGKoIdYX0iC4log_C-jtrzV-';
@@ -19,12 +19,14 @@ function totalStudySeconds(state = {}) {
 
 function rankForXp(xp = 0) {
   const tiers = [
-    [3800, 'Immortal Grandmaster'], [3200, 'Eclipse Overlord'],
-    [2700, 'Apex Sovereign'],       [2250, 'Phantom Striker'],
-    [1850, 'Obsidian Sentinel'],    [1500, 'Shadow Tactician'],
-    [1200, 'Steel Vanguard'],       [0,    'Iron Initiate']
+    [10000, 'Legend'],       [9450, 'Grandmaster'], [8900, 'Elite Master'],
+    [8250,  'Elite'],        [7500, 'Diamond II'],  [6650, 'Diamond I'],
+    [5800,  'Platinum II'],  [5000, 'Platinum I'],  [4250, 'Gold III'],
+    [3550,  'Gold II'],      [2900, 'Gold I'],      [2300, 'Silver II'],
+    [1750,  'Silver I'],     [1250, 'Bronze II'],   [800,  'Bronze I'],
+    [400,   'Iron II'],      [0,    'Iron I']
   ];
-  return tiers.find(([min]) => Number(xp) >= min)?.[1] || 'Iron Initiate';
+  return tiers.find(([min]) => Number(xp) >= min)?.[1] || 'Iron I';
 }
 
 async function ensureSupabaseSdk() {
@@ -171,11 +173,11 @@ export class CloudSyncManager {
         exam_name: prof.examName || 'JEE Main',
         state: prof.state || 'All India',
         district: prof.district || 'General',
-        xp: Number(snapshot.xp || 1000),
+        xp: Number(snapshot.xp || 500),
         coins: Number(snapshot.coins || 0),
         streak,
         study_seconds: totalStudySeconds(snapshot),
-        rank_name: rankForXp(snapshot.xp || 1000),
+        rank_name: rankForXp(snapshot.xp || 500),
         active_banner: snapshot.store?.equippedBanner || 'bn-1',
         updated_at: now
       };
@@ -184,7 +186,6 @@ export class CloudSyncManager {
         .from('sopan_profiles')
         .upsert(payload, { onConflict: 'user_id' });
 
-      // Backward compatibility if study_seconds migration has not been run yet
       if (profErr && String(profErr.message || '').includes('study_seconds')) {
         delete payload.study_seconds;
         const retry = await this.client.from('sopan_profiles').upsert(payload, { onConflict: 'user_id' });
@@ -194,7 +195,12 @@ export class CloudSyncManager {
 
       this.setStatus('synced', 'Synced');
     } catch (err) {
-      this.setStatus('failed', err?.message || 'Sync error');
+      const msg = String(err?.message || 'Sync error');
+      if (msg.toLowerCase().includes('permission denied')) {
+        this.setStatus('failed', 'Database permission missing — run supabase_schema.sql in Supabase SQL Editor once.');
+      } else {
+        this.setStatus('failed', msg);
+      }
     }
   }
 
@@ -226,7 +232,12 @@ export class CloudSyncManager {
         await this.pushState(localState);
       }
     } catch (err) {
-      this.setStatus('failed', err?.message || 'Sync failed');
+      const msg = String(err?.message || 'Sync failed');
+      if (msg.toLowerCase().includes('permission denied')) {
+        this.setStatus('failed', 'Database permission missing — run supabase_schema.sql in Supabase SQL Editor once.');
+      } else {
+        this.setStatus('failed', msg);
+      }
     }
   }
 

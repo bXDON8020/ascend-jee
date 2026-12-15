@@ -1,19 +1,17 @@
-# SOPAN — Study Performance Engine
+# SOPAN — Study Performance Engine (v9)
 
 Offline-first, cloud-synced, multi-exam student productivity web app and installable PWA built in flat-file Vanilla HTML, CSS, and ES Modules (₹0 hosting & backend).
 
-## Key Highlights (v8)
-- **Strict Pure Black & Highlighted Green UI:** Zero neon, solid green primary buttons with bold black text, clean read-only Profile Showcase with dedicated edit toggle, and zero default emoji avatars (shows your uploaded photo or a minimal monochrome silhouette).
-- **Single-Chapter 7-Step Pipeline:** Isolate one chapter at a time across 7 sequential steps (Read PYQs → Formula Sheet & Summary → Watch Lecture → Question Practice → Analyse Q&A → Error Notebook Log → Auto-Scheduled Revision) with interleaved subject rotation (`P → C → M` for JEE across Priority 1 → 2 → 3 → Others) and a 48-hour rotation prompt.
-- **Multi-Exam Ready:** 100 official JEE chapters (5 tiers) plus 35+ Indian exam presets (NEET, CA, CFA, UPSC, SSC, RRB, Boards, College Semesters, Custom Exam), searchable subject database, and custom chapter creation.
-- **Watch Pulse + Study Mirror:** Embedded YouTube lecture tracking + offline/coaching Study Mirror mode (`1x–2x`), 2-minute micro-rewards, and 50%/100% milestones.
-- **Question Practice, Live Mock Arena & Regain-Style Focus Timer:** Score-based automatic Elo & Coins, Flow Combo streak audio scaling, negative-mark bleed analysis, standalone Focus Timer aggregating all study hours, and 5-Minute Night Recall.
-- **8 Custom-Crest Leagues, 100 AI Pacers & 50-Item Store:** Exclusive Rival Duel overtake tracker inside Leagues, inspectable user & AI Pacer profiles, Trophy Road, full-screen League Promotion overlays, and 50 functional Store items (Crests, Visual Banners, Photo Frames, Titles, 6 Web Audio Sound Packs, and working Boosters).
+## Important: One-Time Supabase SQL Step (Fixes "permission denied for table sopan_progress")
+If you see `permission denied for table sopan_progress` when signed in with Google:
+1. Open your Supabase Dashboard (`gsrvnhfievcdrvccooqc`) → **SQL Editor** → **New Query**.
+2. Paste the entire contents of `supabase_schema.sql` and click **Run**.
+3. Under **Authentication → URL Configuration**, ensure `https://bxdon8020.github.io/ascend-jee/` and `https://bxdon8020.github.io/ascend-jee/**` are whitelisted.
 
-## Deploy in 2 Steps (GitHub Pages / Cloudflare Pages / Vercel)
-1. **Run SQL Once in Supabase:**
-   - Open your Supabase Dashboard → **SQL Editor** → run `supabase_schema.sql` (safe to re-run; adds `study_seconds` and RLS/grants cleanly).
-   - Under **Authentication → URL Configuration**, verify your live site URL (`https://bxdon8020.github.io/ascend-jee/` and `https://bxdon8020.github.io/ascend-jee/**`).
-2. **Upload Files to Your Repository Root:**
-   - Extract all files from `sopan-v8-complete.zip` directly into the **root** of `bxdon8020/ascend-jee` (alongside your existing `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `screenshot-wide.png`, and `screenshot-narrow.png`).
-   - Your Supabase project URL and public publishable key are already configured in `sync.js` so users get instant Google Sign-In with zero setup screens.
+## What's New in v9
+- **Direct Active Chapter Entry & First-Time Starting Chapter Picker:** Opens straight into your active chapter's 7-step pipeline; new users choose their starting chapter right after setup.
+- **Dual Exam Dates & Click-Only Stage/Attempt Setup:** Separate **Last Prep Date** (finish syllabus, e.g. Jan 10) and **Final Exam Date** (after PYQ sprint, e.g. Jan 20), with clickable Stage & Attempt presets.
+- **17 Leagues up to 10,000+ Elo (`Iron I` → `Legend`) & Balanced Pacing:** Realistic Elo/Coin gains (`+1 Elo · +2 Coins` per 5m lecture watch, `5m` and `10m` lecture watch checkpoints) so climbing leagues feels genuinely earned.
+- **Consistent Streak Milestones (Zero Shields):** Consecutive daily streaks unlock automatic Coin + Elo milestone rewards at 3, 7, 14, 21, and 30+ days.
+- **Flexible Live Mock Arena:** Preset question counts (`75`, `54`, `90`, `180`, `100`) plus custom per-subject question targets with no artificial cap per subject.
+- **Full Settings Hub Restored:** Dedicated Settings tab with Cloud Sync controls, JSON Export/Import, Reset Local Data with warning, Bug Report / Contact form, About SOPAN, and protected Account Deletion in the Danger Zone.

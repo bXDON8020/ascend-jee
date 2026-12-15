@@ -1,13 +1,13 @@
-const CACHE_NAME = 'sopan-pwa-v8';
+const CACHE_NAME = 'sopan-pwa-v9';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=8',
-  './data.js?v=8',
-  './audio.js?v=8',
-  './storage.js?v=8',
-  './sync.js?v=8',
-  './app.js?v=8',
+  './styles.css?v=9',
+  './data.js?v=9',
+  './audio.js?v=9',
+  './storage.js?v=9',
+  './sync.js?v=9',
+  './app.js?v=9',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -30,7 +30,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-First: fresh GitHub updates load immediately; offline cache serves seamlessly when offline
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;

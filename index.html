@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-accent="cyber">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#06080f" />
-  <title>ASCEND — Study Performance Engine</title>
+  <meta name="theme-color" content="#000000" />
+  <title>SOPAN — Study Performance Engine</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icons/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,42 +16,42 @@
   <div class="app-shell">
     <!-- Left Navigation Rail -->
     <aside class="sidebar">
-      <div class="profile-corner" id="sidebarProfileBtn" title="Edit Profile">
-        <div class="avatar-ring" id="hudAvatar">BD</div>
+      <div class="profile-corner" id="sidebarProfileBtn" title="Open Game Lobby Profile">
+        <div class="avatar-ring" id="hudAvatar">⚡</div>
         <div class="profile-meta">
           <div class="profile-name" id="hudName">Aspirant</div>
-          <div class="profile-exam" id="hudExam">JEE Main 2027</div>
+          <div class="profile-exam" id="hudExam">JEE Main · Jan 2027</div>
         </div>
       </div>
 
       <nav class="nav-list">
-        <button class="nav-btn active" data-view="workspace"><span>⚡</span> Active Chapter</button>
+        <button class="nav-btn active" data-view="dashboard"><span>🏠</span> Dashboard</button>
+        <button class="nav-btn" data-view="workspace"><span>⚡</span> Active Chapter</button>
         <button class="nav-btn" data-view="chapters"><span>🗺️</span> Chapter Map</button>
+        <button class="nav-btn" data-view="practice"><span>⚔️</span> Question Practice</button>
+        <button class="nav-btn" data-view="revision"><span>🔁</span> Revision</button>
+        <button class="nav-btn" data-view="mocks"><span>📝</span> Mock Tests</button>
         <button class="nav-btn" data-view="timer"><span>⏱️</span> Focus Timer</button>
         <button class="nav-btn" data-view="leagues"><span>🏆</span> Leagues</button>
-        <button class="nav-btn" data-view="mocks"><span>📝</span> Mock Tests</button>
         <button class="nav-btn" data-view="store"><span>🛍️</span> Store</button>
         <button class="nav-btn" data-view="stats"><span>📊</span> Overall Stats</button>
       </nav>
 
       <div class="sidebar-footer">
-        <button class="sync-pill" id="openCloudModalBtn" type="button">
-          <span class="row" style="gap:7px"><span class="sync-dot" id="syncDot"></span><span id="syncLabel">Saved locally</span></span>
+        <button class="btn btn-sm" id="sidebarSignInBtn" style="width:100%">Sign In to Sync</button>
+        <button class="sync-pill" id="openCloudModalBtn" type="button" hidden>
+          <span class="row" style="gap:7px"><span class="sync-dot" id="syncDot"></span><span id="syncLabel">Synced</span></span>
           <span>☁️</span>
         </button>
-        <div class="row" style="gap:6px">
-          <button class="btn btn-secondary btn-sm" id="toggleSoundBtn" style="flex:1">🔊 Sound</button>
-          <button class="btn btn-secondary btn-sm" id="installPwaBtn" hidden style="flex:1">📲 Install</button>
-        </div>
       </div>
     </aside>
 
     <!-- Main Stage -->
     <main class="main-content">
-      <!-- Persistent Game-Grade Global HUD (Visible across ALL tabs) -->
+      <!-- Persistent Global HUD (Visible across ALL tabs) -->
       <header class="global-hud">
         <div class="hud-left">
-          <button class="hud-chapter-pill" id="hudChapterBtn" title="Switch Chapter">
+          <button class="hud-chapter-pill" id="hudChapterBtn" title="Switch Active Chapter">
             <span class="pulse-dot"></span>
             <span id="hudActiveChapter">Units and Measurements</span>
             <span class="hud-subj-tag" id="hudActiveSubject">PHY</span>
@@ -59,19 +59,18 @@
         </div>
 
         <div class="hud-stats-line">
-          <button class="hud-stat" id="hudStreakBtn" title="3-Day Streak Cycle & Shields">
-            <span class="hud-ico">🔥</span>
-            <span class="hud-val" id="hudStreakVal">0d</span>
+          <button class="hud-stat" id="hudStreakBtn" title="Streak & Shields">
+            <span>🔥</span><span id="hudStreakVal">0d</span>
           </button>
-          <button class="hud-stat gold" id="hudCoinsBtn" title="Open Store">
-            <span class="hud-ico">🪙</span>
-            <span class="hud-val" id="hudCoinsVal">0</span>
+          <button class="hud-stat" id="hudCoinsBtn" title="Open Store">
+            <span>🪙</span><span id="hudCoinsVal">0</span>
           </button>
-          <button class="hud-stat cyan" id="hudXpBtn" title="Open Leagues & Rank">
-            <span class="hud-ico">⚡</span>
-            <span class="hud-val" id="hudXpVal">1000 Elo</span>
+          <button class="hud-stat green" id="hudXpBtn" title="Open Leagues & Rank">
+            <span>⚡</span><span id="hudXpVal">1000 Elo</span>
           </button>
-          <button class="hud-stat subtle" id="topCloudBtn" title="Cloud Sync">☁️</button>
+          <button class="hud-stat notif-btn" id="notifBellBtn" title="Notifications">
+            <span>🔔</span><span class="notif-badge" id="notifBadge" hidden>0</span>
+          </button>
         </div>
       </header>
 
@@ -85,19 +84,36 @@
 
   <!-- Mobile Bottom Navigation -->
   <nav class="mobile-nav">
-    <button class="active" data-view="workspace"><span>⚡</span><span>Active</span></button>
-    <button data-view="chapters"><span>🗺️</span><span>Map</span></button>
-    <button data-view="timer"><span>⏱️</span><span>Timer</span></button>
+    <button class="active" data-view="dashboard"><span>🏠</span><span>Home</span></button>
+    <button data-view="workspace"><span>⚡</span><span>Active</span></button>
+    <button data-view="practice"><span>⚔️</span><span>Practice</span></button>
     <button data-view="leagues"><span>🏆</span><span>Leagues</span></button>
     <button id="mobileMoreBtn"><span>☰</span><span>More</span></button>
   </nav>
 
   <div class="mobile-more-sheet" id="mobileMoreSheet" hidden>
+    <button class="btn btn-secondary btn-sm" data-view="chapters">🗺️ Chapter Map</button>
+    <button class="btn btn-secondary btn-sm" data-view="revision">🔁 Revision</button>
     <button class="btn btn-secondary btn-sm" data-view="mocks">📝 Mock Tests</button>
+    <button class="btn btn-secondary btn-sm" data-view="timer">⏱️ Focus Timer</button>
     <button class="btn btn-secondary btn-sm" data-view="store">🛍️ Store</button>
     <button class="btn btn-secondary btn-sm" data-view="stats">📊 Overall Stats</button>
-    <button class="btn btn-secondary btn-sm" id="mobileCloudBtn">☁️ Cloud Sync</button>
-    <button class="btn btn-secondary btn-sm" id="mobileProfileBtn">👤 Profile</button>
+    <button class="btn btn-secondary btn-sm" id="mobileProfileBtn">👤 Profile Lobby</button>
+    <button class="btn btn-secondary btn-sm" id="mobileCloudBtn">☁️ Account</button>
+  </div>
+
+  <!-- Notifications Drawer Modal -->
+  <div class="modal-backdrop" id="notifModal" hidden>
+    <div class="modal-card">
+      <div class="panel-header">
+        <h3>🔔 Notifications</h3>
+        <div class="row">
+          <button class="btn btn-secondary btn-sm" id="clearNotifBtn">Clear All</button>
+          <button class="btn btn-secondary btn-sm" id="closeNotifBtn">✕</button>
+        </div>
+      </div>
+      <div id="notifModalBody"></div>
+    </div>
   </div>
 
   <!-- Cloud Sync Modal -->
@@ -124,9 +140,9 @@
     </div>
   </div>
 
-  <!-- Profile / Onboarding Modal -->
+  <!-- Game-Lobby Profile / Onboarding Modal -->
   <div class="modal-backdrop" id="profileModal" hidden>
-    <div class="modal-card" id="profileModalBody"></div>
+    <div class="modal-card" id="profileModalBody" style="max-width:600px"></div>
   </div>
 
   <div class="toast" id="toast" hidden></div>

@@ -1,4 +1,4 @@
-// ASCEND v4 IndexedDB Persistent Local Store (Backward-compatible with Supabase)
+// SOPAN v5 IndexedDB Persistent Local Store (Backward-compatible with Supabase)
 
 const DB_NAME = 'ascend_jee_db';
 const DB_VERSION = 1;
@@ -8,41 +8,48 @@ const CLOUD_CFG_KEY = 'ascend_cloud_cfg_v1';
 
 export function createFreshState() {
   return {
-    schemaVersion: 4,
-    appName: 'ASCEND',
+    schemaVersion: 5,
+    appName: 'SOPAN',
     updatedAt: new Date().toISOString(),
     profile: {
       name: '',
-      exam: 'JEE Main 2027',
+      examId: 'jee-main',
+      examName: 'JEE Main',
+      attemptLabel: 'Jan 2027 (Dropper)',
+      targetDate: '2027-01-13',
+      subjects: ['Physics', 'Chemistry', 'Mathematics'],
       state: 'Tripura',
       district: 'North Tripura',
-      avatar: '⚡',
-      title: 'Aspirant',
+      bio: 'Focused on consistent daily execution.',
       onboarded: false
     },
-    xp: 1000, // Elo-style starting rating
+    xp: 1000, // Automatic performance Elo only
     coins: 120,
     awardedXpIds: {},
     activeChapterId: 'p1-phy-units',
-    activeStep: 0, // 0..6 for the 7-step sequential pipeline
-    chapterStartedAt: {}, // { [chapterId]: isoString } for 2-day rotation suggestion
+    activeStep: 0,
+    chapterStartedAt: {},
     chapterSteps: {
-      // Mathematical Tools & Basic Mathematics pre-ticked as prerequisite foundations
       'p1-phy-mathtools': { steps: [true, true, true, true, true, true, true], completed: true },
       'p1-math-basic': { steps: [true, true, true, true, true, true, true], completed: true }
     },
-    lectures: {},       // { [chapterId]: { totalSec, watchedSec, speed, mode, ytUrl, ytId, halfClaimed, fullClaimed } }
-    exercises: [],      // Question Practice sessions
-    mistakes: [],       // Error Notebook
-    revisions: {},      // { [chapterId]: { nextDate, history: [] } }
+    lectures: {},
+    exercises: [],
+    mistakes: [],
+    revisions: {},
     mockTests: [],
-    focusSessions: [],  // Manual standalone Focus Timer logs: [{ id, sec, label, ts }]
-    bounties: {},       // { [dateKey]: [{ id, title, rewardCoins, done }] }
+    focusSessions: [],
+    bounties: {}, // { [dateKey]: [{ id, key, title, target, rewardCoins, claimed }] }
+    notifications: [
+      { id: 'n-welcome', title: 'Welcome to SOPAN', body: 'Your 100-chapter syllabus, 8 Leagues, and Live Mock Arena are ready.', ts: new Date().toISOString(), read: false }
+    ],
     store: {
-      owned: ['theme-cyber', 'avatar-bolt', 'title-aspirant'],
-      equippedTheme: 'cyber',
+      owned: ['av-1', 'bn-1', 'fr-1', 'tl-1', 'sd-1'],
       equippedAvatar: '⚡',
-      equippedTitle: 'Aspirant'
+      equippedBanner: 'Obsidian Grid',
+      equippedFrame: 'Standard Ring',
+      equippedTitle: 'Initiate',
+      equippedSound: 'Classic Chime'
     },
     activityLog: [],
     streakMeta: {
@@ -52,8 +59,6 @@ export function createFreshState() {
       lastOpenDate: ''
     },
     settings: {
-      accent: 'cyber',
-      soundEnabled: true,
       defaultBatchSize: 15,
       defaultCountdownSec: 120
     }
@@ -78,11 +83,13 @@ export function mergeWithDefaults(val) {
   return {
     ...base,
     ...val,
+    appName: 'SOPAN',
     profile: { ...base.profile, ...(val.profile || {}) },
     chapterSteps: { ...base.chapterSteps, ...(val.chapterSteps || {}) },
     store: { ...base.store, ...(val.store || {}) },
     streakMeta: { ...base.streakMeta, ...(val.streakMeta || {}) },
-    settings: { ...base.settings, ...(val.settings || {}) }
+    settings: { ...base.settings, ...(val.settings || {}) },
+    notifications: Array.isArray(val.notifications) ? val.notifications : base.notifications
   };
 }
 

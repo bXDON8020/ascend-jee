@@ -820,3 +820,127 @@ th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spa
 @media (max-width: 520px) {
   .grid-4, .grid-3, .arena-actions { grid-template-columns: 1fr; }
 }
+
+
+/* ===== v10 LEAGUES SPLIT (Left: Leaderboard | Right: Vertical 30-Tier Ladder) ===== */
+.leagues-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) 290px;
+  gap: 16px;
+  align-items: start;
+}
+.league-ladder-panel {
+  position: sticky;
+  top: 72px;
+}
+.league-ladder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 620px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.league-group-hdr {
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 8px 4px 2px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+.league-group-hdr:first-child { border-top: none; margin-top: 0; padding-top: 2px; }
+
+.ladder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  opacity: 0.52;
+}
+.ladder-row.unlocked {
+  opacity: 1;
+  border-color: #2c2c2c;
+}
+.ladder-row.current {
+  opacity: 1;
+  background: var(--green);
+  border-color: var(--green);
+  color: #000000;
+}
+.ladder-row.current .league-crest-svg { color: #000000; }
+.ladder-row.current .ladder-elo { color: #000000; font-weight: 800; }
+.ladder-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.ladder-name {
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ladder-elo {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+/* ===== v10 EXAM PATTERN STRIP ===== */
+.pattern-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--green);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+/* ===== v10 ABOUT SOPAN CREATOR BACKGROUND (Low Opacity, Clearly Recognizable) ===== */
+.about-creator-panel {
+  position: relative;
+  overflow: hidden;
+  min-height: 230px;
+}
+.about-creator-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('./creator-bg.jpg');
+  background-size: cover;
+  background-position: center 22%;
+  opacity: 0.24;
+  pointer-events: none;
+  z-index: 0;
+}
+.about-creator-panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 10, 10, 0.58) 0%, rgba(10, 10, 10, 0.86) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+.about-creator-content {
+  position: relative;
+  z-index: 2;
+}
+
+@media (max-width: 1024px) {
+  .leagues-split { grid-template-columns: 1fr; }
+  .league-ladder-panel { position: static; }
+  .league-ladder-list { max-height: 360px; }
+}

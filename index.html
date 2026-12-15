@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=9" />
+  <link rel="stylesheet" href="./styles.css?v=10" />
 </head>
 <body>
   <div class="app-shell">
@@ -69,6 +69,7 @@
           <button type="button" class="hud-stat green" id="hudXpBtn" title="Open Leagues">
             <span id="hudXpVal">500 Elo</span>
           </button>
+          <button type="button" class="hud-stat green" id="hudSignInBtn" title="Sign in by Google">Sign in</button>
           <button type="button" class="hud-stat notif-btn" id="notifBellBtn" title="Notifications" aria-label="Notifications">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -132,6 +133,11 @@
     </div>
   </div>
 
+  <!-- Custom Exam & Mock Pattern Modal -->
+  <div class="modal-backdrop" id="patternModal" hidden>
+    <div class="modal-card" id="patternModalBody" style="max-width:560px"></div>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
 
   <!-- Blank-Screen Recovery Failsafe & Service Worker Registration -->
@@ -172,6 +178,6 @@
       }
     }, 4000);
   </script>
-  <script type="module" src="./app.js?v=9"></script>
+  <script type="module" src="./app.js?v=10"></script>
 </body>
 </html>

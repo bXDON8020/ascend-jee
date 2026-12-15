@@ -1,4 +1,4 @@
-// SOPAN v9 Tactile Audio & Particle Engine — 6 Real Sound Packs + Combo Pitch Scaling
+// SOPAN v10 Tactile Audio & Particle Engine — 6 Real Sound Packs + Combo Pitch Scaling
 
 let audioCtx = null;
 let soundEnabled = true;

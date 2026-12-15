@@ -1,17 +1,14 @@
-# SOPAN — Study Performance Engine (v9)
+# SOPAN — Study Performance Engine (v10)
 
 Offline-first, cloud-synced, multi-exam student productivity web app and installable PWA built in flat-file Vanilla HTML, CSS, and ES Modules (₹0 hosting & backend).
 
-## Important: One-Time Supabase SQL Step (Fixes "permission denied for table sopan_progress")
-If you see `permission denied for table sopan_progress` when signed in with Google:
-1. Open your Supabase Dashboard (`gsrvnhfievcdrvccooqc`) → **SQL Editor** → **New Query**.
-2. Paste the entire contents of `supabase_schema.sql` and click **Run**.
-3. Under **Authentication → URL Configuration**, ensure `https://bxdon8020.github.io/ascend-jee/` and `https://bxdon8020.github.io/ascend-jee/**` are whitelisted.
+## What's New in v10
+- **First-Open & Global Sign-In:** New visitors immediately see a clean **Sign in by Google** welcome screen (with Guest/Local option), plus a compact **Sign in** button in the top HUD on both mobile and desktop whenever signed out (hidden once signed in).
+- **Auto Exam Pattern + Custom Pattern Editor:** Mock Test Arena no longer clutters launch with Marking Scheme or Subject Order dropdowns—it automatically applies your chosen exam's official marking scheme and question pattern, with a clean **Edit Pattern** button right at the side (and inside Settings) to customize marks, duration, per-subject question counts, and attempt order for any exam.
+- **30-Tier Vertical League Ladder (10 Ranks × 3 Divisions up to 10,000+ Elo):** `Iron 1–3`, `Bronze 1–3`, `Silver 1–3`, `Gold 1–3`, `Platinum 1–3`, `Diamond 1–3`, `Master 1–3`, `Elite Master 1–3`, `Grandmaster 1–3`, and `Legend 1–3` displayed in a crisp vertical sequence on the right side of the Leagues tab, paired with the Leaderboard on the left.
+- **About SOPAN Creator Background:** Subtle low-opacity creator portrait (`creator-bg.jpg`) integrated into the About SOPAN card.
 
-## What's New in v9
-- **Direct Active Chapter Entry & First-Time Starting Chapter Picker:** Opens straight into your active chapter's 7-step pipeline; new users choose their starting chapter right after setup.
-- **Dual Exam Dates & Click-Only Stage/Attempt Setup:** Separate **Last Prep Date** (finish syllabus, e.g. Jan 10) and **Final Exam Date** (after PYQ sprint, e.g. Jan 20), with clickable Stage & Attempt presets.
-- **17 Leagues up to 10,000+ Elo (`Iron I` → `Legend`) & Balanced Pacing:** Realistic Elo/Coin gains (`+1 Elo · +2 Coins` per 5m lecture watch, `5m` and `10m` lecture watch checkpoints) so climbing leagues feels genuinely earned.
-- **Consistent Streak Milestones (Zero Shields):** Consecutive daily streaks unlock automatic Coin + Elo milestone rewards at 3, 7, 14, 21, and 30+ days.
-- **Flexible Live Mock Arena:** Preset question counts (`75`, `54`, `90`, `180`, `100`) plus custom per-subject question targets with no artificial cap per subject.
-- **Full Settings Hub Restored:** Dedicated Settings tab with Cloud Sync controls, JSON Export/Import, Reset Local Data with warning, Bug Report / Contact form, About SOPAN, and protected Account Deletion in the Danger Zone.
+## Deploy to GitHub Pages
+1. Extract all 13 files from `sopan-v10-complete.zip` (including `creator-bg.jpg`) into the root of `bxdon8020/ascend-jee`.
+2. Ensure `supabase_schema.sql` has been run once in your Supabase Dashboard → **SQL Editor**.
+3. Reload `https://bxdon8020.github.io/ascend-jee/` once GitHub Pages finishes publishing.

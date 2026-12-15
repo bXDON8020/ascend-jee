@@ -1,4 +1,4 @@
-// SOPAN v9 — Multi-Exam Catalog, Clickable Stage/Attempt Presets, 100 Official JEE Chapters, 17-Tier Leagues (up to 10,000 Elo), 50 Store Items & 100 AI Pacers
+// SOPAN v10 — Multi-Exam Catalog, Custom Exam Pattern Builder, 100 Official JEE Chapters, 30-Tier Leagues (10 Ranks x 3 Tiers up to 10,000 Elo), 50 Store Items & 100 AI Pacers
 
 export const CAMPAIGN_START = '2026-11-30';
 export const JEE_PACE_SEC_PER_Q = 144;
@@ -132,43 +132,58 @@ export const MARKING_SCHEMES = {
   'custom':       { id: 'custom',       label: 'Custom Marking Scheme',                correct: 4, incorrect: -1 }
 };
 
-const SVG_SHIELD_1 = `<svg viewBox="0 0 32 32" fill="none"><path d="M16 3L27 8v8c0 6.5-4.6 11-11 13C9.6 27 5 22.5 5 16V8l11-5z" stroke="currentColor" stroke-width="2.2"/><path d="M16 10v12" stroke="currentColor" stroke-width="2"/></svg>`;
-const SVG_SHIELD_2 = `<svg viewBox="0 0 32 32" fill="none"><path d="M16 3L27 8v8c0 6.5-4.6 11-11 13C9.6 27 5 22.5 5 16V8l11-5z" stroke="currentColor" stroke-width="2.2"/><path d="M13 10v12M19 10v12" stroke="currentColor" stroke-width="2"/></svg>`;
-const SVG_CHEVRON_1 = `<svg viewBox="0 0 32 32" fill="none"><path d="M16 3L27 8v8c0 6.5-4.6 11-11 13C9.6 27 5 22.5 5 16V8l11-5z" stroke="currentColor" stroke-width="2.2"/><path d="M10 18l6-6 6 6" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>`;
-const SVG_CHEVRON_2 = `<svg viewBox="0 0 32 32" fill="none"><path d="M16 3L27 8v8c0 6.5-4.6 11-11 13C9.6 27 5 22.5 5 16V8l11-5z" stroke="currentColor" stroke-width="2.2"/><path d="M10 15l6-5 6 5M10 21l6-5 6 5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
-const SVG_DIAMOND_1 = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,3 28,16 16,29 4,16" stroke="currentColor" stroke-width="2.2"/><circle cx="16" cy="16" r="3.2" fill="currentColor"/></svg>`;
-const SVG_DIAMOND_2 = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,3 28,16 16,29 4,16" stroke="currentColor" stroke-width="2.2"/><polygon points="16,10 22,16 16,22 10,16" fill="currentColor"/></svg>`;
-const SVG_GOLD_1 = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,2 28,9 28,23 16,30 4,23 4,9" stroke="currentColor" stroke-width="2.2"/><path d="M16 9v14" stroke="currentColor" stroke-width="2.4"/></svg>`;
-const SVG_GOLD_2 = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,2 28,9 28,23 16,30 4,23 4,9" stroke="currentColor" stroke-width="2.2"/><path d="M13 9v14M19 9v14" stroke="currentColor" stroke-width="2.2"/></svg>`;
-const SVG_GOLD_3 = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,2 28,9 28,23 16,30 4,23 4,9" stroke="currentColor" stroke-width="2.2"/><path d="M11 9v14M16 9v14M21 9v14" stroke="currentColor" stroke-width="2"/></svg>`;
-const SVG_PLAT_1 = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,2 29,12 24,28 8,28 3,12" stroke="currentColor" stroke-width="2.2"/><polygon points="16,9 22,14 20,22 12,22 10,14" fill="currentColor" fill-opacity="0.3"/></svg>`;
-const SVG_PLAT_2 = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,2 29,12 24,28 8,28 3,12" stroke="currentColor" stroke-width="2.2"/><polygon points="16,8 23,14 20,23 12,23 9,14" fill="currentColor"/></svg>`;
-const SVG_DIA_1 = `<svg viewBox="0 0 32 32" fill="none"><path d="M9 4h14l6 8-13 17L3 12l6-8z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M3 12h26" stroke="currentColor" stroke-width="1.8"/></svg>`;
-const SVG_DIA_2 = `<svg viewBox="0 0 32 32" fill="none"><path d="M9 4h14l6 8-13 17L3 12l6-8z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" fill="currentColor" fill-opacity="0.22"/><path d="M3 12h26M16 4v25" stroke="currentColor" stroke-width="1.8"/></svg>`;
-const SVG_ELITE = `<svg viewBox="0 0 32 32" fill="none"><path d="M18 2L6 17h9l-1 13 12-15h-9l1-13z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" fill="currentColor" fill-opacity="0.25"/></svg>`;
-const SVG_ELITE_M = `<svg viewBox="0 0 32 32" fill="none"><path d="M4 23L7 9l6 6 3-9 3 9 6-6 3 14H4z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" fill="currentColor" fill-opacity="0.25"/><line x1="6" y1="27" x2="26" y2="27" stroke="currentColor" stroke-width="2.4"/></svg>`;
-const SVG_GM = `<svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="12" stroke="currentColor" stroke-width="2.2"/><polygon points="16,6 19,13 26,13 20,18 22,25 16,21 10,25 12,18 6,13 13,13" fill="currentColor"/></svg>`;
-const SVG_LEGEND = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,2 20,10 30,11 22,18 25,29 16,23 7,29 10,18 2,11 12,10" stroke="currentColor" stroke-width="2" fill="currentColor" fill-opacity="0.3"/><circle cx="16" cy="16" r="3.5" fill="currentColor"/></svg>`;
+const SVG_IRON     = `<svg viewBox="0 0 32 32" fill="none"><path d="M16 3L27 8v8c0 6.5-4.6 11-11 13C9.6 27 5 22.5 5 16V8l11-5z" stroke="currentColor" stroke-width="2.1"/><path d="M16 10v12" stroke="currentColor" stroke-width="2"/></svg>`;
+const SVG_BRONZE   = `<svg viewBox="0 0 32 32" fill="none"><path d="M16 3L27 8v8c0 6.5-4.6 11-11 13C9.6 27 5 22.5 5 16V8l11-5z" stroke="currentColor" stroke-width="2.1"/><path d="M10 18l6-6 6 6" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>`;
+const SVG_SILVER   = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,3 28,16 16,29 4,16" stroke="currentColor" stroke-width="2.1"/><polygon points="16,10 22,16 16,22 10,16" fill="currentColor" fill-opacity="0.35"/></svg>`;
+const SVG_GOLD     = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,2 28,9 28,23 16,30 4,23 4,9" stroke="currentColor" stroke-width="2.1"/><polygon points="16,8 22,12 22,20 16,24 10,20 10,12" fill="currentColor" fill-opacity="0.32"/></svg>`;
+const SVG_PLAT     = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,2 29,12 24,28 8,28 3,12" stroke="currentColor" stroke-width="2.1"/><polygon points="16,9 23,14 20,22 12,22 9,14" fill="currentColor" fill-opacity="0.38"/></svg>`;
+const SVG_DIAMOND  = `<svg viewBox="0 0 32 32" fill="none"><path d="M9 4h14l6 8-13 17L3 12l6-8z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" fill="currentColor" fill-opacity="0.18"/><path d="M3 12h26M16 4v25" stroke="currentColor" stroke-width="1.6"/></svg>`;
+const SVG_MASTER   = `<svg viewBox="0 0 32 32" fill="none"><path d="M18 2L6 17h9l-1 13 12-15h-9l1-13z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" fill="currentColor" fill-opacity="0.26"/></svg>`;
+const SVG_ELITE_M  = `<svg viewBox="0 0 32 32" fill="none"><path d="M4 23L7 9l6 6 3-9 3 9 6-6 3 14H4z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" fill="currentColor" fill-opacity="0.26"/><line x1="6" y1="27" x2="26" y2="27" stroke="currentColor" stroke-width="2.3"/></svg>`;
+const SVG_GM       = `<svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="12" stroke="currentColor" stroke-width="2.1"/><polygon points="16,6 19,13 26,13 20,18 22,25 16,21 10,25 12,18 6,13 13,13" fill="currentColor"/></svg>`;
+const SVG_LEGEND   = `<svg viewBox="0 0 32 32" fill="none"><polygon points="16,2 20,10 30,11 22,18 25,29 16,23 7,29 10,18 2,11 12,10" stroke="currentColor" stroke-width="2" fill="currentColor" fill-opacity="0.34"/><circle cx="16" cy="16" r="3.5" fill="currentColor"/></svg>`;
 
-// 17 Competitive Leagues from 0 up to 10,000+ Elo
+// 30 Competitive League Tiers (10 Ranks x 3 Divisions Each, scaling smoothly from 0 to 10,000+ Elo)
 export const LEAGUES = [
-  { id: 'iron-1',   name: 'Iron I',        tier: 'Division I',   minElo: 0,     svg: SVG_SHIELD_1 },
-  { id: 'iron-2',   name: 'Iron II',       tier: 'Division II',  minElo: 400,   svg: SVG_SHIELD_2 },
-  { id: 'bronze-1', name: 'Bronze I',      tier: 'Division I',   minElo: 800,   svg: SVG_CHEVRON_1 },
-  { id: 'bronze-2', name: 'Bronze II',     tier: 'Division II',  minElo: 1250,  svg: SVG_CHEVRON_2 },
-  { id: 'silver-1', name: 'Silver I',      tier: 'Division I',   minElo: 1750,  svg: SVG_DIAMOND_1 },
-  { id: 'silver-2', name: 'Silver II',     tier: 'Division II',  minElo: 2300,  svg: SVG_DIAMOND_2 },
-  { id: 'gold-1',   name: 'Gold I',        tier: 'Division I',   minElo: 2900,  svg: SVG_GOLD_1 },
-  { id: 'gold-2',   name: 'Gold II',       tier: 'Division II',  minElo: 3550,  svg: SVG_GOLD_2 },
-  { id: 'gold-3',   name: 'Gold III',      tier: 'Division III', minElo: 4250,  svg: SVG_GOLD_3 },
-  { id: 'plat-1',   name: 'Platinum I',    tier: 'Division I',   minElo: 5000,  svg: SVG_PLAT_1 },
-  { id: 'plat-2',   name: 'Platinum II',   tier: 'Division II',  minElo: 5800,  svg: SVG_PLAT_2 },
-  { id: 'dia-1',    name: 'Diamond I',     tier: 'Division I',   minElo: 6650,  svg: SVG_DIA_1 },
-  { id: 'dia-2',    name: 'Diamond II',    tier: 'Division II',  minElo: 7500,  svg: SVG_DIA_2 },
-  { id: 'elite',    name: 'Elite',         tier: 'Apex Class',   minElo: 8250,  svg: SVG_ELITE },
-  { id: 'elite-m',  name: 'Elite Master',  tier: 'Master Class', minElo: 8900,  svg: SVG_ELITE_M },
-  { id: 'gm',       name: 'Grandmaster',   tier: 'Top 0.5%',     minElo: 9450,  svg: SVG_GM },
-  { id: 'legend',   name: 'Legend',        tier: '10,000+ Elo',  minElo: 10000, svg: SVG_LEGEND }
+  { id: 'iron-1',         group: 'Iron',         name: 'Iron 1',         tier: 'Tier I',   minElo: 0,     svg: SVG_IRON },
+  { id: 'iron-2',         group: 'Iron',         name: 'Iron 2',         tier: 'Tier II',  minElo: 250,   svg: SVG_IRON },
+  { id: 'iron-3',         group: 'Iron',         name: 'Iron 3',         tier: 'Tier III', minElo: 500,   svg: SVG_IRON },
+
+  { id: 'bronze-1',       group: 'Bronze',       name: 'Bronze 1',       tier: 'Tier I',   minElo: 800,   svg: SVG_BRONZE },
+  { id: 'bronze-2',       group: 'Bronze',       name: 'Bronze 2',       tier: 'Tier II',  minElo: 1100,  svg: SVG_BRONZE },
+  { id: 'bronze-3',       group: 'Bronze',       name: 'Bronze 3',       tier: 'Tier III', minElo: 1400,  svg: SVG_BRONZE },
+
+  { id: 'silver-1',       group: 'Silver',       name: 'Silver 1',       tier: 'Tier I',   minElo: 1750,  svg: SVG_SILVER },
+  { id: 'silver-2',       group: 'Silver',       name: 'Silver 2',       tier: 'Tier II',  minElo: 2100,  svg: SVG_SILVER },
+  { id: 'silver-3',       group: 'Silver',       name: 'Silver 3',       tier: 'Tier III', minElo: 2450,  svg: SVG_SILVER },
+
+  { id: 'gold-1',         group: 'Gold',         name: 'Gold 1',         tier: 'Tier I',   minElo: 2800,  svg: SVG_GOLD },
+  { id: 'gold-2',         group: 'Gold',         name: 'Gold 2',         tier: 'Tier II',  minElo: 3150,  svg: SVG_GOLD },
+  { id: 'gold-3',         group: 'Gold',         name: 'Gold 3',         tier: 'Tier III', minElo: 3500,  svg: SVG_GOLD },
+
+  { id: 'platinum-1',     group: 'Platinum',     name: 'Platinum 1',     tier: 'Tier I',   minElo: 3900,  svg: SVG_PLAT },
+  { id: 'platinum-2',     group: 'Platinum',     name: 'Platinum 2',     tier: 'Tier II',  minElo: 4300,  svg: SVG_PLAT },
+  { id: 'platinum-3',     group: 'Platinum',     name: 'Platinum 3',     tier: 'Tier III', minElo: 4700,  svg: SVG_PLAT },
+
+  { id: 'diamond-1',      group: 'Diamond',      name: 'Diamond 1',      tier: 'Tier I',   minElo: 5100,  svg: SVG_DIAMOND },
+  { id: 'diamond-2',      group: 'Diamond',      name: 'Diamond 2',      tier: 'Tier II',  minElo: 5500,  svg: SVG_DIAMOND },
+  { id: 'diamond-3',      group: 'Diamond',      name: 'Diamond 3',      tier: 'Tier III', minElo: 5900,  svg: SVG_DIAMOND },
+
+  { id: 'master-1',       group: 'Master',       name: 'Master 1',       tier: 'Tier I',   minElo: 6300,  svg: SVG_MASTER },
+  { id: 'master-2',       group: 'Master',       name: 'Master 2',       tier: 'Tier II',  minElo: 6700,  svg: SVG_MASTER },
+  { id: 'master-3',       group: 'Master',       name: 'Master 3',       tier: 'Tier III', minElo: 7100,  svg: SVG_MASTER },
+
+  { id: 'elite-master-1', group: 'Elite Master', name: 'Elite Master 1', tier: 'Tier I',   minElo: 7500,  svg: SVG_ELITE_M },
+  { id: 'elite-master-2', group: 'Elite Master', name: 'Elite Master 2', tier: 'Tier II',  minElo: 7900,  svg: SVG_ELITE_M },
+  { id: 'elite-master-3', group: 'Elite Master', name: 'Elite Master 3', tier: 'Tier III', minElo: 8300,  svg: SVG_ELITE_M },
+
+  { id: 'grandmaster-1',  group: 'Grandmaster',  name: 'Grandmaster 1',  tier: 'Tier I',   minElo: 8700,  svg: SVG_GM },
+  { id: 'grandmaster-2',  group: 'Grandmaster',  name: 'Grandmaster 2',  tier: 'Tier II',  minElo: 9050,  svg: SVG_GM },
+  { id: 'grandmaster-3',  group: 'Grandmaster',  name: 'Grandmaster 3',  tier: 'Tier III', minElo: 9400,  svg: SVG_GM },
+
+  { id: 'legend-1',       group: 'Legend',       name: 'Legend 1',       tier: 'Tier I',   minElo: 9600,  svg: SVG_LEGEND },
+  { id: 'legend-2',       group: 'Legend',       name: 'Legend 2',       tier: 'Tier II',  minElo: 9800,  svg: SVG_LEGEND },
+  { id: 'legend-3',       group: 'Legend',       name: 'Legend 3',       tier: '10,000+ Apex', minElo: 10000, svg: SVG_LEGEND }
 ];
 
 // 50 Arranged Functional Store Items across 6 Categories (Zero Shields, Zero Emoji)
@@ -355,6 +370,30 @@ export const SYLLABUS_CHAPTERS = [
 export function getExamById(id) {
   return EXAM_CATALOG.find((e) => e.id === id) || EXAM_CATALOG[0];
 }
+export function buildDefaultExamPattern(examId = 'jee-main', subjects = []) {
+  const ex = getExamById(examId);
+  const sc = MARKING_SCHEMES[ex.schemeId] || MARKING_SCHEMES.jee_main;
+  const subList = (Array.isArray(subjects) && subjects.length) ? subjects : ex.subjects;
+  const totalQ = ex.defaultQ || 75;
+  const perSubjectQ = {};
+  const baseCount = Math.floor(totalQ / Math.max(1, subList.length));
+  let rem = totalQ - baseCount * subList.length;
+  subList.forEach((s) => {
+    perSubjectQ[s] = baseCount + (rem > 0 ? 1 : 0);
+    if (rem > 0) rem--;
+  });
+  return {
+    pos: sc.correct,
+    neg: sc.incorrect,
+    unattempted: 0,
+    durationMin: ex.durationMin || 180,
+    totalQ,
+    subjectOrder: subList.join(' → '),
+    perSubjectQ,
+    isCustom: false
+  };
+}
+
 
 export function getStarterChaptersForExam(examId, subjects = []) {
   if (examId === 'jee-main' || examId === 'jee-adv') return SYLLABUS_CHAPTERS;

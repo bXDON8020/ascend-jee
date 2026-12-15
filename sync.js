@@ -1,4 +1,4 @@
-// SOPAN v9 Seamless Public Cloud Engine (Supabase JS v2 + Publishable Key)
+// SOPAN v10 Seamless Public Cloud Engine (Supabase JS v2 + Publishable Key)
 
 const SUPABASE_URL = 'https://gsrvnhfievcdrvccooqc.supabase.co';
 const SUPABASE_PUBLIC_KEY = 'sb_publishable_Xyi8G9LZGKoIdYX0iC4log_C-jtrzV-';
@@ -19,14 +19,18 @@ function totalStudySeconds(state = {}) {
 
 function rankForXp(xp = 0) {
   const tiers = [
-    [10000, 'Legend'],       [9450, 'Grandmaster'], [8900, 'Elite Master'],
-    [8250,  'Elite'],        [7500, 'Diamond II'],  [6650, 'Diamond I'],
-    [5800,  'Platinum II'],  [5000, 'Platinum I'],  [4250, 'Gold III'],
-    [3550,  'Gold II'],      [2900, 'Gold I'],      [2300, 'Silver II'],
-    [1750,  'Silver I'],     [1250, 'Bronze II'],   [800,  'Bronze I'],
-    [400,   'Iron II'],      [0,    'Iron I']
+    [10000, 'Legend 3'],       [9800, 'Legend 2'],       [9600, 'Legend 1'],
+    [9400,  'Grandmaster 3'],  [9050, 'Grandmaster 2'],  [8700, 'Grandmaster 1'],
+    [8300,  'Elite Master 3'], [7900, 'Elite Master 2'], [7500, 'Elite Master 1'],
+    [7100,  'Master 3'],       [6700, 'Master 2'],       [6300, 'Master 1'],
+    [5900,  'Diamond 3'],      [5500, 'Diamond 2'],      [5100, 'Diamond 1'],
+    [4700,  'Platinum 3'],     [4300, 'Platinum 2'],     [3900, 'Platinum 1'],
+    [3500,  'Gold 3'],         [3150, 'Gold 2'],         [2800, 'Gold 1'],
+    [2450,  'Silver 3'],       [2100, 'Silver 2'],       [1750, 'Silver 1'],
+    [1400,  'Bronze 3'],       [1100, 'Bronze 2'],       [800,  'Bronze 1'],
+    [500,   'Iron 3'],         [250,  'Iron 2'],         [0,    'Iron 1']
   ];
-  return tiers.find(([min]) => Number(xp) >= min)?.[1] || 'Iron I';
+  return tiers.find(([min]) => Number(xp) >= min)?.[1] || 'Iron 1';
 }
 
 async function ensureSupabaseSdk() {

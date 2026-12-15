@@ -1,4 +1,4 @@
--- SOPAN v9 Public Multi-Exam Platform Schema (Supabase PostgreSQL + RLS + Grants + Realtime)
+-- SOPAN v10 Public Multi-Exam Platform Schema (Supabase PostgreSQL + RLS + Grants + Realtime)
 -- Run this once in Supabase Dashboard -> SQL Editor -> New Query -> Run
 
 -- 1. Public Student Profiles & Leaderboard Stats
@@ -15,7 +15,7 @@ create table if not exists public.sopan_profiles (
   coins integer not null default 100,
   streak integer not null default 0,
   study_seconds integer not null default 0,
-  rank_name text not null default 'Iron II',
+  rank_name text not null default 'Iron III',
   active_banner text not null default 'bn-1',
   updated_at timestamptz not null default now()
 );

@@ -1,15 +1,15 @@
-// SOPAN v9 Persistent Local Store (IndexedDB + localStorage with Legacy Migration)
+// SOPAN v10 Persistent Local Store (IndexedDB + localStorage with Legacy Migration & Custom Exam Pattern)
 
-import { getStarterChaptersForExam } from './data.js?v=9';
+import { getStarterChaptersForExam, buildDefaultExamPattern } from './data.js?v=10';
 
 const DB_NAME = 'sopan_study_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv';
-const STATE_KEY = 'sopan_state_v9';
+const STATE_KEY = 'sopan_state_v10';
 
 export function createFreshState() {
   return {
-    schemaVersion: 9,
+    schemaVersion: 10,
     appName: 'SOPAN',
     updatedAt: new Date().toISOString(),
     profile: {
@@ -22,12 +22,13 @@ export function createFreshState() {
       prepEndDate: '2027-01-10',
       targetDate: '2027-01-20',
       subjects: ['Physics', 'Chemistry', 'Mathematics'],
+      examPattern: buildDefaultExamPattern('jee-main', ['Physics', 'Chemistry', 'Mathematics']),
       state: 'Tripura',
       district: 'North Tripura',
       bio: 'Consistent daily execution.',
       onboarded: false
     },
-    xp: 500, // Starts at Iron II (500 Elo); scales up to Legend (10,000+ Elo)
+    xp: 500, // Iron 3 (500 Elo) -> Legend 3 (10,000+ Elo)
     coins: 100,
     awardedXpIds: {},
     customChapters: [],
@@ -114,6 +115,12 @@ export function mergeWithDefaults(val = {}) {
     d.setDate(d.getDate() - 10);
     prof.prepEndDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
+  const defPat = buildDefaultExamPattern(prof.examId, prof.subjects);
+  prof.examPattern = {
+    ...defPat,
+    ...(prof.examPattern || {}),
+    perSubjectQ: { ...defPat.perSubjectQ, ...(prof.examPattern?.perSubjectQ || {}) }
+  };
 
   const stStore = { ...base.store, ...(val.store || {}) };
   stStore.equippedBanner = sanitizeBanner(stStore.equippedBanner);
@@ -127,7 +134,7 @@ export function mergeWithDefaults(val = {}) {
   return {
     ...base,
     ...val,
-    schemaVersion: 9,
+    schemaVersion: 10,
     appName: 'SOPAN',
     xp: Math.max(100, Number(val.xp ?? base.xp)),
     coins: Math.max(0, Number(val.coins ?? base.coins)),
@@ -171,15 +178,20 @@ async function readIdbKey(dbName, key) {
 }
 
 export async function loadLocalState() {
-  const v9 = await readIdbKey(DB_NAME, STATE_KEY);
-  if (v9 && typeof v9 === 'object') return mergeWithDefaults(v9);
+  const v10 = await readIdbKey(DB_NAME, STATE_KEY);
+  if (v10 && typeof v10 === 'object') return mergeWithDefaults(v10);
 
   try {
     const raw = localStorage.getItem(STATE_KEY);
     if (raw) return mergeWithDefaults(JSON.parse(raw));
   } catch {}
 
-  for (const [db, key] of [['sopan_study_db', 'sopan_state_v8'], ['sopan_study_db', 'sopan_state_v1'], ['ascend_jee_db', 'ascend_state_v1']]) {
+  for (const [db, key] of [
+    ['sopan_study_db', 'sopan_state_v9'],
+    ['sopan_study_db', 'sopan_state_v8'],
+    ['sopan_study_db', 'sopan_state_v1'],
+    ['ascend_jee_db',  'ascend_state_v1']
+  ]) {
     const legacy = await readIdbKey(db, key);
     if (legacy && typeof legacy === 'object') return mergeWithDefaults(legacy);
     try {
@@ -208,10 +220,8 @@ export async function saveLocalState(state) {
 
 export function clearLocalState() {
   try {
-    localStorage.removeItem(STATE_KEY);
-    localStorage.removeItem('sopan_state_v8');
-    localStorage.removeItem('sopan_state_v1');
-    localStorage.removeItem('ascend_state_v1');
+    ['sopan_state_v10', 'sopan_state_v9', 'sopan_state_v8', 'sopan_state_v1', 'ascend_state_v1']
+      .forEach((k) => localStorage.removeItem(k));
   } catch {}
   try { indexedDB.deleteDatabase(DB_NAME); } catch {}
   try { indexedDB.deleteDatabase('ascend_jee_db'); } catch {}

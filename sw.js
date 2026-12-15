@@ -1,14 +1,15 @@
-const CACHE_NAME = 'sopan-pwa-v9';
+const CACHE_NAME = 'sopan-pwa-v10';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=9',
-  './data.js?v=9',
-  './audio.js?v=9',
-  './storage.js?v=9',
-  './sync.js?v=9',
-  './app.js?v=9',
+  './styles.css?v=10',
+  './data.js?v=10',
+  './audio.js?v=10',
+  './storage.js?v=10',
+  './sync.js?v=10',
+  './app.js?v=10',
   './manifest.json',
+  './creator-bg.jpg',
   './icon-192.png',
   './icon-512.png',
   './icon-maskable-512.png'

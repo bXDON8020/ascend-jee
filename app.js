@@ -43,6 +43,10 @@ let lbMetric = 'elo';        // 'elo' | 'hours'
 let lbScope = 'overall';     // 'overall' | 'my_exam' | 'state' | 'district'
 let lbEntity = 'all';        // 'all' | 'real' | 'bots'
 let lbBracketOnly = true;
+let onlineLeaderboard = [];
+let leaderboardFetchedAt = 0;
+let leaderboardFetchPending = false;
+let rotationCheckInterval = null;
 
 // Store UI state
 let activeStoreCat = 'Avatars';
@@ -265,6 +269,42 @@ function getNextPcmChapter(excludeId = '') {
   return queue[0];
 }
 
+// Rotate an unfinished chapter after 48 hours, in the configured P → C → M queue.
+// The old chapter remains in the map with its progress intact and can be reopened.
+function checkAutomaticChapterRotation() {
+  const active = SYLLABUS_CHAPTERS.find((c) => c.id === state.activeChapterId);
+  if (!active) return false;
+  const progress = getChapterStepState(active.id);
+  if (progress.completed) return false;
+  if (!state.chapterStartedAt[active.id]) {
+    state.chapterStartedAt[active.id] = new Date().toISOString();
+    commitState();
+    return false;
+  }
+  const startedAt = state.chapterStartedAt[active.id];
+  if ((Date.now() - new Date(startedAt).getTime()) < 48 * 60 * 60 * 1000) return false;
+
+  const next = getNextPcmChapter(active.id);
+  if (!next || next.id === active.id || getChapterStepState(next.id).completed) {
+    state.chapterStartedAt[active.id] = new Date().toISOString();
+    commitState();
+    return false;
+  }
+
+  state.activeChapterId = next.id;
+  state.chapterStartedAt[next.id] ||= new Date().toISOString();
+  const firstOpen = getChapterStepState(next.id).steps.findIndex((done) => !done);
+  state.activeStep = firstOpen < 0 ? 6 : firstOpen;
+  pushNotification('Subject rotation', `${active.subject} chapter paused with progress saved. Now rotating to ${next.subject}: ${next.name}.`);
+  momentumBanner = {
+    title: '48-hour rotation',
+    subtitle: `Your ${active.name} progress is saved. Next up: ${next.subject} — ${next.name}.`
+  };
+  commitState();
+  renderGlobalHud();
+  return true;
+}
+
 // Auto-Tracked Daily Bounties (Progress fills automatically; Coin claim is manual; NO manual Elo)
 function getTodayBounties() {
   const tk = todayKey();
@@ -290,6 +330,20 @@ function getTodayBounties() {
 function getCombinedLeaderboard() {
   const userExam = state.profile.examName || 'JEE Main';
   const bots = generateAiPacers(userExam);
+  const myUserId = syncManager.user?.id;
+  const realUsers = (onlineLeaderboard || [])
+    .filter((p) => p.user_id && p.user_id !== myUserId)
+    .map((p) => ({
+      id: p.user_id,
+      name: p.nickname || 'Aspirant',
+      exam: p.exam_name || 'Other',
+      state: p.state || 'All India',
+      district: p.district || 'General',
+      elo: Number(p.xp || 0),
+      studySec: Number(p.study_seconds || 0),
+      isMe: false,
+      isBot: false
+    }));
   const me = {
     id: 'me',
     name: state.profile.name || 'You',
@@ -301,7 +355,7 @@ function getCombinedLeaderboard() {
     isMe: true,
     isBot: false
   };
-  let list = [...bots, me];
+  let list = [...bots, ...realUsers, me];
   if (lbEntity === 'real') list = list.filter((x) => !x.isBot);
   else if (lbEntity === 'bots') list = list.filter((x) => x.isBot);
 
@@ -311,6 +365,22 @@ function getCombinedLeaderboard() {
 
   list.sort((a, b) => lbMetric === 'elo' ? b.elo - a.elo : b.studySec - a.studySec);
   return list.map((item, idx) => ({ ...item, rank: idx + 1 }));
+}
+
+function refreshOnlineLeaderboard() {
+  if (!syncManager.user || !navigator.onLine || leaderboardFetchPending) return;
+  if (Date.now() - leaderboardFetchedAt < 45000) return;
+  if (typeof syncManager.fetchLeaderboard !== 'function') return;
+  leaderboardFetchPending = true;
+  syncManager.fetchLeaderboard().then((rows) => {
+    onlineLeaderboard = Array.isArray(rows) ? rows : [];
+    leaderboardFetchedAt = Date.now();
+    if (currentView === 'leagues') renderLeagues(document.getElementById('viewContainer'));
+  }).catch(() => {
+    leaderboardFetchedAt = Date.now();
+  }).finally(() => {
+    leaderboardFetchPending = false;
+  });
 }
 
 async function commitState() {
@@ -530,14 +600,13 @@ function loadYtApi() {
 
 function renderWorkspace(el) {
   stopWatchPulse();
+  checkAutomaticChapterRotation();
   const ch = getChapter(state.activeChapterId);
   const st = getChapterStepState(ch.id);
   const stepIdx = state.activeStep ?? 0;
   const stepDef = PIPELINE_STEPS[stepIdx];
   const nextPcm = getNextPcmChapter(ch.id);
 
-  const startedIso = state.chapterStartedAt[ch.id] || new Date().toISOString();
-  const show2DayBanner = ((Date.now() - new Date(startedIso).getTime()) / 86400000) >= 2 && !st.completed;
 
   const exs = state.exercises.filter((e) => e.chapterId === ch.id);
   const allQ = exs.flatMap((e) => e.questions);
@@ -600,7 +669,8 @@ function renderWorkspace(el) {
             <button class="btn btn-sm" id="markFullLecBtn">✓ Complete Full Lecture</button>
           </div>
         ` : ''}
-        <button class="btn" id="nextFromLecBtn">Proceed to Step 4: Question Practice →</button>
+        <button class="btn" id="nextFromLecBtn" ${st.steps[2] ? '' : 'disabled'}>Proceed to Question Practice →</button>
+        ${st.steps[2] ? '' : '<div class="small muted mt-1">Complete the lecture to unlock the next step. Manual mode can log verified progress.</div>'}
       </div>
     `;
     rightStatsHtml = `
@@ -614,8 +684,7 @@ function renderWorkspace(el) {
         <div class="panel-header"><div><span class="badge green">Step 4 of 7</span><h2 class="mt-1">Question Practice — ${esc(ch.name)}</h2></div></div>
         <p class="muted small">Launch the dedicated Question Practice Arena for <strong>${esc(ch.name)}</strong> to earn score-based Elo and Coins.</p>
         <div class="row mt-2">
-          <button class="btn btn-lg" id="launchPracticeBtn">⚔️ Open Question Practice Arena →</button>
-          <button class="btn btn-secondary" id="goStep5Btn">Go to Step 5: Analyse →</button>
+          <button class="btn btn-lg" id="launchPracticeBtn">Open Question Practice →</button>
         </div>
       </div>
     `;
@@ -630,7 +699,7 @@ function renderWorkspace(el) {
         <div class="panel-header"><div><span class="badge green">Step 5 of 7</span><h2 class="mt-1">Analyse Questions & Answers</h2></div><span class="badge ${pace.cls}">${pace.label}</span></div>
         <div class="grid-3 mb-2">
           <div class="stat-card"><div class="label">Accuracy</div><div class="val">${acc === null ? '—' : acc + '%'}</div></div>
-          <div class="stat-card"><div class="label">Negative Bleed</div><div class="val" style="color:#f87171">-${iCount}</div></div>
+          <div class="stat-card"><div class="label">Negative Bleed</div><div class="val" style="color:#a3a3a3">-${iCount}</div></div>
           <div class="stat-card"><div class="label">Avg Speed</div><div class="val">${fmtTime(avgSec)}</div></div>
         </div>
         <button class="btn btn-lg" id="completeAnalyseBtn">✓ Analysis Complete → Error Notebook</button>
@@ -656,7 +725,7 @@ function renderWorkspace(el) {
         </div>
         <div class="row mt-2">
           <button class="btn btn-lg" id="finishViaErrorBtn">✓ Complete Error Log & Finish Chapter</button>
-          <button class="btn btn-secondary" id="goStep7Btn">Go to Step 7: Revision →</button>
+          <button class="btn btn-secondary" id="goStep7Btn" ${openMistakes.length ? 'disabled title="Resolve logged errors before continuing"' : ''}>Continue to Revision →</button>
         </div>
       </div>
     `;
@@ -680,15 +749,6 @@ function renderWorkspace(el) {
   }
 
   el.innerHTML = `
-    ${show2DayBanner ? `
-      <div class="momentum-banner">
-        <div class="row space-between">
-          <div><strong>🔄 2-Day Rotation Ready</strong><div class="small muted">Rotate from ${esc(ch.name)} to <strong>${esc(nextPcm.name)}</strong> (${esc(nextPcm.subject)})?</div></div>
-          <div class="row"><button class="btn btn-sm" id="rotSwitchBtn">Switch</button><button class="btn btn-secondary btn-sm" id="rotStayBtn">Stay 1 More Day</button></div>
-        </div>
-      </div>
-    ` : ''}
-
     ${momentumBanner ? `
       <div class="momentum-banner">
         <div class="row space-between">
@@ -699,12 +759,17 @@ function renderWorkspace(el) {
     ` : ''}
 
     <div class="pipeline-rail">
-      ${PIPELINE_STEPS.map((s) => `
-        <button class="pipe-node ${stepIdx === s.idx ? 'active' : ''} ${st.steps[s.idx] ? 'done' : ''}" data-pipe-step="${s.idx}">
-          <span class="pipe-num">${st.steps[s.idx] ? '✓' : s.idx + 1}</span>
-          <span>${esc(s.short)}</span>
-        </button>
-      `).join('')}
+      ${PIPELINE_STEPS.map((s) => {
+        const firstOpenStep = st.steps.findIndex((done) => !done);
+        const lastUnlocked = firstOpenStep < 0 ? 6 : firstOpenStep;
+        const locked = s.idx > lastUnlocked;
+        return `
+          <button class="pipe-node ${stepIdx === s.idx ? 'active' : ''} ${st.steps[s.idx] ? 'done' : ''}" data-pipe-step="${s.idx}" ${locked ? 'disabled title="Complete the current step first"' : ''}>
+            <span class="pipe-num">${st.steps[s.idx] ? '✓' : s.idx + 1}</span>
+            <span>${esc(s.short)}</span>
+          </button>
+        `;
+      }).join('')}
     </div>
 
     <div class="workspace-grid">
@@ -718,8 +783,6 @@ function renderWorkspace(el) {
 
   el.querySelectorAll('[data-pipe-step]').forEach((b) => { b.onclick = () => { state.activeStep = +b.dataset.pipeStep; commitState(); renderWorkspace(el); }; });
   const disMom = el.querySelector('#dismissMomBtn'); if (disMom) disMom.onclick = () => { momentumBanner = null; renderWorkspace(el); };
-  const rotSw = el.querySelector('#rotSwitchBtn'); if (rotSw) rotSw.onclick = () => activateChapter(nextPcm.id, true);
-  const rotSt = el.querySelector('#rotStayBtn'); if (rotSt) rotSt.onclick = () => { state.chapterStartedAt[ch.id] = new Date().toISOString(); commitState(); renderWorkspace(el); };
 
   if (stepIdx === 0 || stepIdx === 1) {
     el.querySelector('#completeSimpleStepBtn').onclick = (e) => {
@@ -736,7 +799,11 @@ function renderWorkspace(el) {
     el.querySelector('#modeAutoBtn').onclick = () => { lec.mode = 'auto'; saveLec(); renderWorkspace(el); };
     el.querySelector('#modeManualBtn').onclick = () => { lec.mode = 'manual'; saveLec(); renderWorkspace(el); };
     el.querySelector('#lecDurMin').onchange = (e) => { lec.totalSec = Math.max(300, (+e.target.value || 60) * 60); saveLec(); renderWorkspace(el); };
-    el.querySelector('#lecSpeed').onchange = (e) => { lec.speed = +e.target.value; saveLec(); };
+    el.querySelector('#lecSpeed').onchange = (e) => {
+      lec.speed = +e.target.value;
+      try { ytPlayer?.setPlaybackRate?.(lec.speed); } catch {}
+      saveLec();
+    };
     el.querySelector('#loadYtBtn').onclick = () => {
       const raw = el.querySelector('#lecYtUrl').value.trim(), id = extractYtId(raw);
       if (!id) return showToast('Enter a valid YouTube URL.');
@@ -756,24 +823,51 @@ function renderWorkspace(el) {
       }
     };
     el.querySelector('#togglePulseBtn').onclick = (e) => {
-      if (watchPulseRunning) { clearInterval(watchPulseInterval); watchPulseRunning = false; renderWorkspace(el); }
-      else {
-        watchPulseRunning = true; e.currentTarget.textContent = '⏸ Pause Pulse'; e.currentTarget.className = 'btn btn-danger';
+      if (watchPulseRunning) {
+        clearInterval(watchPulseInterval); watchPulseInterval = null; watchPulseRunning = false;
+        renderWorkspace(el);
+      } else {
+        if (!ytPlayer?.getPlayerState || !window.YT?.PlayerState) {
+          showToast('Load the YouTube lecture and wait for it to appear before starting Auto Watch.');
+          return;
+        }
+        watchPulseRunning = true;
+        let lastMediaTime = null;
+        e.currentTarget.textContent = '⏸ Pause Pulse';
+        e.currentTarget.className = 'btn btn-danger';
         watchPulseInterval = setInterval(() => {
-          const sp = lec.speed || 1.5;
-          lec.watchedSec = Math.min(lec.totalSec, (lec.watchedSec || 0) + sp);
-          watchPulseAccumSec += 1;
-          if (watchPulseAccumSec >= 120) {
-            watchPulseAccumSec = 0;
-            awardPerformance(15, 5, `2m Watch Pulse (${sp}x)`);
-            logActivity('lecture', `Watched ${ch.name}`, ch.id);
+          const isPlaying = ytPlayer && ytPlayer.getPlayerState() === window.YT.PlayerState.PLAYING;
+          if (isPlaying) {
+            const mediaTime = Number(ytPlayer.getCurrentTime?.() || 0);
+            let playbackAdvanced = false;
+            if (lastMediaTime !== null) {
+              const mediaDelta = mediaTime - lastMediaTime;
+              // Ignore seeks, buffering and timeline jumps; count only plausible playback movement.
+              if (mediaDelta > 0 && mediaDelta <= Math.max(2.6, (lec.speed || 1) * 1.35)) {
+                lec.watchedSec = Math.min(lec.totalSec, (lec.watchedSec || 0) + mediaDelta);
+                playbackAdvanced = true;
+              }
+            }
+            lastMediaTime = mediaTime;
+            if (!playbackAdvanced) return;
+            watchPulseAccumSec += 1; // reward cadence is real elapsed watch time, not playback speed
+            if (watchPulseAccumSec >= 120) {
+              watchPulseAccumSec -= 120;
+              awardPerformance(15, 5, '2 minutes of verified lecture watching');
+              logActivity('lecture', `Watched ${ch.name}`, ch.id);
+            }
+            checkChests(null);
+            state.lectures[ch.id] = lec;
+            saveLocalState(state);
+            renderGlobalHud();
+            const pct = Math.min(100, Math.round((lec.watchedSec / lec.totalSec) * 100));
+            const fill = document.getElementById('lecProgFill');
+            const lbl = document.getElementById('lecWatchLabel');
+            if (fill) fill.style.width = `${pct}%`;
+            if (lbl) lbl.textContent = `Watched: ${fmtTime(lec.watchedSec)} / ${fmtTime(lec.totalSec)} (${pct}%)`;
+          } else {
+            lastMediaTime = null;
           }
-          checkChests(null);
-          state.lectures[ch.id] = lec; saveLocalState(state); renderGlobalHud();
-          const pct = Math.min(100, Math.round((lec.watchedSec / lec.totalSec) * 100));
-          const fill = document.getElementById('lecProgFill'), lbl = document.getElementById('lecWatchLabel');
-          if (fill) fill.style.width = `${pct}%`;
-          if (lbl) lbl.textContent = `Watched: ${fmtTime(lec.watchedSec)} / ${fmtTime(lec.totalSec)} (${pct}%)`;
         }, 1000);
       }
     };
@@ -784,12 +878,15 @@ function renderWorkspace(el) {
     if (lec.ytId) {
       loadYtApi().then(() => {
         const mount = document.getElementById('ytPlayerMount');
-        if (mount) ytPlayer = new window.YT.Player('ytPlayerMount', { videoId: lec.ytId, playerVars: { rel: 0, modestbranding: 1 } });
+        if (mount) ytPlayer = new window.YT.Player('ytPlayerMount', {
+          videoId: lec.ytId,
+          playerVars: { rel: 0, modestbranding: 1 },
+          events: { onReady: (event) => { try { event.target.setPlaybackRate(lec.speed || 1); } catch {} } }
+        });
       });
     }
   } else if (stepIdx === 3) {
     el.querySelector('#launchPracticeBtn').onclick = () => setView('practice');
-    el.querySelector('#goStep5Btn').onclick = () => { state.activeStep = 4; commitState(); renderWorkspace(el); };
   } else if (stepIdx === 4) {
     el.querySelector('#completeAnalyseBtn').onclick = (e) => {
       st.steps[4] = true;
@@ -809,7 +906,12 @@ function renderWorkspace(el) {
       state.mistakes.push({ id: uid('ms'), chapterId: ch.id, qNum: openMistakes.length + 1, solveSec: 0, reasons: [txt], status: 'open', createdAt: new Date().toISOString() });
       commitState(); renderWorkspace(el);
     };
-    el.querySelector('#goStep7Btn').onclick = () => { state.activeStep = 6; commitState(); renderWorkspace(el); };
+    el.querySelector('#goStep7Btn').onclick = () => {
+      if (openMistakes.length) return showToast('Resolve the chapter errors before scheduling revision.');
+      st.steps[5] = true;
+      state.activeStep = 6;
+      commitState(); renderWorkspace(el);
+    };
     el.querySelector('#finishViaErrorBtn').onclick = (e) => {
       st.steps[5] = true; st.completed = true;
       awardPerformance(100, 40, `${ch.name} Completed!`, e.currentTarget, true, `ch-done-${ch.id}`);
@@ -910,6 +1012,7 @@ async function finishQpSession() {
     const eloGain = Math.max(10, (c * 4) - (inc * 2));
     const coinGain = (c * 2) + (inc === 0 && c >= 5 ? 25 : 0);
     getChapterStepState(ch.id).steps[3] = true;
+    state.activeStep = 4;
     awardPerformance(eloGain, coinGain, `Practice Complete (${c}C / ${inc}W)`, null, true);
     logActivity('practice', `${ch.name}: ${c}C/${inc}W`, ch.id);
   }
@@ -973,13 +1076,13 @@ function renderPracticeTab(el) {
       if (res === 'incorrect') {
         state.mistakes.push({ id: uid('ms'), chapterId: ch.id, qNum, solveSec, reasons: [...qSelectedReasons], status: 'open', createdAt: new Date().toISOString() });
       }
-      if (activeSession.questions.length >= activeSession.totalQ) { await finishQpSession(); return renderPracticeTab(el); }
+      if (activeSession.questions.length >= activeSession.totalQ) { await finishQpSession(); return setView('workspace'); }
       startQTimer(); renderPracticeTab(el);
     };
     el.querySelector('#markCorrectBtn').onclick = (e) => recordQ('correct', e.currentTarget);
     el.querySelector('#markIncorrectBtn').onclick = (e) => recordQ('incorrect', e.currentTarget);
     el.querySelector('#markSkipBtn').onclick = (e) => recordQ('unattempted', e.currentTarget);
-    el.querySelector('#finishQBtn').onclick = async () => { await finishQpSession(); renderPracticeTab(el); };
+    el.querySelector('#finishQBtn').onclick = async () => { await finishQpSession(); setView('workspace'); };
     return;
   }
 
@@ -1081,7 +1184,7 @@ function renderRevisionTab(el) {
       <div class="panel">
         <h3>Revision Stats</h3>
         <div class="stat-card mt-1 mb-1"><div class="label">Scheduled</div><div class="val">${scheduled.length}</div></div>
-        <div class="stat-card"><div class="label">Open Mistakes</div><div class="val" style="color:#f87171">${openMistakes.length}</div></div>
+        <div class="stat-card"><div class="label">Open Mistakes</div><div class="val" style="color:#a3a3a3">${openMistakes.length}</div></div>
       </div>
     </div>
   `;
@@ -1310,6 +1413,7 @@ function renderFocusTimer(el) {
 
 // ================= 8. LEAGUES & LEADERBOARD (8 Cool Leagues + Bot/User Labels + Full Filters) =================
 function renderLeagues(el) {
+  refreshOnlineLeaderboard();
   const lb = getCombinedLeaderboard();
   const meIdx = lb.findIndex((x) => x.isMe);
   const myLeague = getLeagueInfo(state.xp);
@@ -1361,8 +1465,8 @@ function renderLeagues(el) {
               </div>
               <div class="small muted">${lg.crest} ${esc(lg.name)} · ${esc(r.district)}, ${esc(r.state)}</div>
             </div>
-            <div class="mono" style="color:var(--green);font-weight:700">${r.elo} Elo</div>
-            <div class="mono small muted">${fmtHrs(r.studySec)}</div>
+            <div class="mono" style="color:var(--green);font-weight:700">${lbMetric === 'elo' ? `${r.elo} Elo` : fmtHrs(r.studySec)}</div>
+            <div class="mono small muted">${lbMetric === 'elo' ? fmtHrs(r.studySec) : `${r.elo} Elo`}</div>
           </div>
         `;
       }).join('')}
@@ -1479,7 +1583,7 @@ function renderOverallStats(el) {
         <div class="stat-card"><div class="label">Total Study Time</div><div class="val" style="color:var(--green)">${fmtHrs(brk.totalSec)}</div></div>
         <div class="stat-card"><div class="label">Total Questions</div><div class="val">${allQ.length}</div><div class="sub">${c}C · ${inc}W</div></div>
         <div class="stat-card"><div class="label">Accuracy</div><div class="val">${(c + inc) ? acc + '%' : '—'}</div></div>
-        <div class="stat-card"><div class="label">Negative Bleed</div><div class="val" style="color:#f87171">-${inc}</div></div>
+        <div class="stat-card"><div class="label">Negative Bleed</div><div class="val" style="color:#a3a3a3">-${inc}</div></div>
       </div>
       <h3>45-Day Campaign Heatmap</h3>
       <div class="heatmap-grid mb-2">${hmCells}</div>
@@ -1643,6 +1747,11 @@ function showConflictModal(localSt, remoteSt) {
 // ================= BOOTSTRAP =================
 async function init() {
   state = await loadLocalState();
+  checkAutomaticChapterRotation();
+  const requestedView = new URLSearchParams(window.location.search).get('view');
+  const validViews = ['dashboard', 'workspace', 'chapters', 'practice', 'revision', 'mocks', 'timer', 'leagues', 'store', 'stats'];
+  if (validViews.includes(requestedView)) currentView = requestedView;
+  else currentView = state.profile.onboarded ? 'dashboard' : 'chapters';
   renderAll();
 
   if (!state.profile.onboarded && !state.profile.name) openProfileModal(true);
@@ -1684,6 +1793,16 @@ async function init() {
 
   window.addEventListener('online', () => { syncManager.syncNow(state); showToast('Back online — syncing.'); });
   window.addEventListener('offline', () => { syncManager.setStatus('pending', 'Offline — saved locally'); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      if (checkAutomaticChapterRotation()) renderAll();
+      if (currentView === 'leagues') refreshOnlineLeaderboard();
+    }
+  });
+  if (rotationCheckInterval) clearInterval(rotationCheckInterval);
+  rotationCheckInterval = setInterval(() => {
+    if (checkAutomaticChapterRotation()) renderAll();
+  }, 30000);
 
   await syncManager.init(state);
 }

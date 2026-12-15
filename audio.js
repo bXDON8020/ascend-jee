@@ -53,7 +53,7 @@ export function triggerCelebration(xpText = '', anchorEl = null, big = false, so
     x = r.left + r.width / 2;
     y = r.top + r.height / 2;
   }
-  const colors = ['#3dd598', '#5b9dff', '#ffc857', '#a78bfa', '#34d399'];
+  const colors = ['#16a34a', '#22c55e', '#15803d', '#a3a3a3', '#f5f5f5'];
   const count = big ? 20 : 10;
   for (let i = 0; i < count; i++) {
     const dot = document.createElement('span');

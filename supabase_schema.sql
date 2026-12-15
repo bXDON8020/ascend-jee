@@ -12,12 +12,15 @@ create table if not exists public.sopan_profiles (
   state text not null default 'All India',
   district text not null default 'General',
   xp integer not null default 0,
+  study_seconds bigint not null default 0,
   coins integer not null default 0,
   streak integer not null default 0,
   rank_name text not null default 'Initiate',
   active_banner text not null default 'emerald',
   updated_at timestamptz not null default now()
 );
+
+alter table public.sopan_profiles add column if not exists study_seconds bigint not null default 0;
 
 alter table public.sopan_profiles enable row level security;
 

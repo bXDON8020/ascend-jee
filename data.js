@@ -1,150 +1,17 @@
-// SOPAN Multi-Exam Database, Preserved JEE Main Syllabus, Game Rank Leagues, Coin Store & Inspiration Cards
+// ASCEND v4 — 100-Chapter Syllabus, 7-Step Pipeline, 100 Mathematical AI Pacers, and Aesthetic Store
 
-export const DEFAULT_CAMPAIGN_START = '2026-11-30';
-export const DEFAULT_CAMPAIGN_END = '2027-01-13';
-export const JEE_PACE_SEC_PER_Q = 144;
+export const CAMPAIGN_START = '2026-11-30';
+export const CAMPAIGN_END = '2027-01-13';
+export const JEE_PACE_SEC_PER_Q = 144; // ~2:24/Q
 
-export const EXAM_CATALOG = [
-  // Engineering
-  { id: 'jee-main', name: 'JEE Main', category: 'Engineering', track: 'engineering', wallpaper: 'engineer', subjects: ['Physics', 'Chemistry', 'Mathematics'], paceSec: 144, totalMarks: 300, durationMin: 180, schemeId: 'jee_main', defaultEnd: '2027-01-22' },
-  { id: 'jee-adv', name: 'JEE Advanced', category: 'Engineering', track: 'engineering', wallpaper: 'engineer', subjects: ['Physics', 'Chemistry', 'Mathematics'], paceSec: 180, totalMarks: 360, durationMin: 180, schemeId: 'jee_adv_mcq', defaultEnd: '2027-05-18' },
-  { id: 'bitsat', name: 'BITSAT', category: 'Engineering', track: 'engineering', wallpaper: 'engineer', subjects: ['Physics', 'Chemistry', 'Mathematics', 'English & LR'], paceSec: 83, totalMarks: 390, durationMin: 180, schemeId: 'bitsat', defaultEnd: '2027-05-25' },
-  { id: 'gate', name: 'GATE', category: 'Engineering', track: 'engineering', wallpaper: 'engineer', subjects: ['Core Engineering', 'Engineering Maths', 'General Aptitude'], paceSec: 165, totalMarks: 100, durationMin: 180, schemeId: 'gate_2m', defaultEnd: '2027-02-06' },
-
-  // Medical
-  { id: 'neet-ug', name: 'NEET UG', category: 'Medical', track: 'medical', wallpaper: 'doctor', subjects: ['Physics', 'Chemistry', 'Biology'], paceSec: 60, totalMarks: 720, durationMin: 180, schemeId: 'jee_main', defaultEnd: '2027-05-02' },
-  { id: 'neet-pg', name: 'NEET PG', category: 'Medical', track: 'medical', wallpaper: 'doctor', subjects: ['Pre-Clinical', 'Para-Clinical', 'Clinical'], paceSec: 63, totalMarks: 800, durationMin: 210, schemeId: 'jee_main', defaultEnd: '2027-06-15' },
-
-  // Civil Services
-  { id: 'upsc-cse', name: 'UPSC CSE', category: 'Civil Services', track: 'civil', wallpaper: 'officer', subjects: ['GS Prelims', 'CSAT', 'GS Mains I-IV', 'Optional', 'Current Affairs'], paceSec: 72, totalMarks: 200, durationMin: 120, schemeId: 'upsc_prelims', defaultEnd: '2027-05-23' },
-
-  // Defense
-  { id: 'upsc-nda', name: 'UPSC NDA', category: 'Defense', track: 'defense', wallpaper: 'officer', subjects: ['Mathematics', 'General Ability (GAT)', 'English'], paceSec: 75, totalMarks: 900, durationMin: 150, schemeId: 'nda_gat', defaultEnd: '2027-04-11' },
-  { id: 'upsc-cds', name: 'UPSC CDS', category: 'Defense', track: 'defense', wallpaper: 'officer', subjects: ['English', 'General Knowledge', 'Elementary Mathematics'], paceSec: 60, totalMarks: 300, durationMin: 120, schemeId: 'upsc_prelims', defaultEnd: '2027-04-11' },
-
-  // SSC & Government
-  { id: 'ssc-cgl', name: 'SSC CGL', category: 'SSC & Govt', track: 'defense', wallpaper: 'officer', subjects: ['Quantitative Aptitude', 'Reasoning', 'English', 'General Awareness'], paceSec: 36, totalMarks: 200, durationMin: 60, schemeId: 'ssc_t1', defaultEnd: '2027-06-20' },
-  { id: 'ssc-chsl', name: 'SSC CHSL', category: 'SSC & Govt', track: 'defense', wallpaper: 'officer', subjects: ['General Intelligence', 'General Awareness', 'Quantitative Aptitude', 'English'], paceSec: 36, totalMarks: 200, durationMin: 60, schemeId: 'ssc_t1', defaultEnd: '2027-07-10' },
-  { id: 'ssc-gd', name: 'SSC GD Constable', category: 'SSC & Govt', track: 'defense', wallpaper: 'officer', subjects: ['Reasoning', 'General Knowledge', 'Elementary Maths', 'English / Hindi'], paceSec: 45, totalMarks: 160, durationMin: 60, schemeId: 'ssc_gd', defaultEnd: '2027-02-20' },
-  { id: 'ssc-mts', name: 'SSC MTS', category: 'SSC & Govt', track: 'defense', wallpaper: 'officer', subjects: ['Numerical Ability', 'Reasoning', 'General Awareness', 'English'], paceSec: 54, totalMarks: 150, durationMin: 90, schemeId: 'ssc_mts_s2', defaultEnd: '2027-08-15' },
-
-  // Professional (Finance, Accounting, Corporate Law)
-  { id: 'ca-found', name: 'CA Foundation', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Accounting', 'Business Laws', 'Quantitative Aptitude', 'Business Economics'], paceSec: 72, totalMarks: 400, durationMin: 120, schemeId: 'ca_mcq', defaultEnd: '2027-05-14' },
-  { id: 'ca-inter', name: 'CA Intermediate', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Advanced Accounting', 'Corporate & Other Laws', 'Taxation', 'Cost & Management Accounting', 'Auditing & Ethics', 'FM & Strategic Management'], paceSec: 120, totalMarks: 600, durationMin: 180, schemeId: 'no_neg', defaultEnd: '2027-05-05' },
-  { id: 'cfa', name: 'CFA (Levels I / II / III)', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Ethics', 'Quantitative Methods', 'Economics', 'FSA', 'Equity & Fixed Income', 'Portfolio Mgmt'], paceSec: 90, totalMarks: 180, durationMin: 270, schemeId: 'no_neg', defaultEnd: '2027-05-18' },
-  { id: 'frm', name: 'FRM (Part 1 & 2)', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Foundations of Risk', 'Quantitative Analysis', 'Financial Markets', 'Valuation & Risk Models'], paceSec: 144, totalMarks: 100, durationMin: 240, schemeId: 'no_neg', defaultEnd: '2027-05-10' },
-  { id: 'acca', name: 'ACCA', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Financial Accounting', 'Management Accounting', 'Audit & Assurance', 'Financial Reporting', 'Strategic Business'], paceSec: 120, totalMarks: 100, durationMin: 180, schemeId: 'no_neg', defaultEnd: '2027-06-05' },
-  { id: 'icsi-cs', name: 'ICSI CS', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Corporate Law', 'Tax Laws', 'JIGL', 'Capital Markets', 'Governance & Compliance'], paceSec: 120, totalMarks: 100, durationMin: 180, schemeId: 'no_neg', defaultEnd: '2027-06-01' },
-  { id: 'icmai-cma', name: 'ICMAI CMA', category: 'Professional', track: 'professional', wallpaper: 'pro', subjects: ['Cost Accounting', 'Financial Accounting', 'Laws & Ethics', 'Direct & Indirect Tax'], paceSec: 120, totalMarks: 100, durationMin: 180, schemeId: 'no_neg', defaultEnd: '2027-06-12' },
-
-  // University / Management / Law
-  { id: 'cuet-ug', name: 'CUET UG', category: 'University & Mgmt', track: 'academic', wallpaper: 'solid', subjects: ['Language', 'Domain Subject 1', 'Domain Subject 2', 'General Test'], paceSec: 60, totalMarks: 250, durationMin: 60, schemeId: 'cuet', defaultEnd: '2027-05-15' },
-  { id: 'cat', name: 'CAT (MBA)', category: 'University & Mgmt', track: 'professional', wallpaper: 'pro', subjects: ['VARC', 'DILR', 'Quantitative Ability'], paceSec: 109, totalMarks: 198, durationMin: 120, schemeId: 'bitsat', defaultEnd: '2027-11-28' },
-  { id: 'clat', name: 'CLAT (Law)', category: 'University & Mgmt', track: 'civil', wallpaper: 'officer', subjects: ['English', 'Current Affairs & GK', 'Legal Reasoning', 'Logical Reasoning', 'Quantitative Techniques'], paceSec: 60, totalMarks: 120, durationMin: 120, schemeId: 'ca_mcq', defaultEnd: '2027-12-05' },
-
-  // School, College & Custom
-  { id: 'school-boards', name: 'School Boards / Half-Yearly / Unit Tests', category: 'School & College', track: 'academic', wallpaper: 'solid', subjects: ['Mathematics', 'Science', 'English', 'Social Studies'], paceSec: 120, totalMarks: 100, durationMin: 180, schemeId: 'no_neg', defaultEnd: '2027-03-01' },
-  { id: 'college-sem', name: 'College Semester / University Exam', category: 'School & College', track: 'academic', wallpaper: 'solid', subjects: ['Core Paper 1', 'Core Paper 2', 'Core Paper 3', 'Elective'], paceSec: 120, totalMarks: 100, durationMin: 180, schemeId: 'no_neg', defaultEnd: '2027-05-10' },
-  { id: 'custom-exam', name: 'Create Custom Exam Environment', category: 'Custom', track: 'academic', wallpaper: 'solid', subjects: ['Subject 1', 'Subject 2'], paceSec: 120, totalMarks: 100, durationMin: 120, schemeId: 'custom', defaultEnd: '2027-03-31' }
-];
-
-export const INDIAN_STATES = [
-  'All India', 'Andhra Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Gujarat',
-  'Haryana', 'Himachal Pradesh', 'Jammu & Kashmir', 'Jharkhand', 'Karnataka', 'Kerala',
-  'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Odisha', 'Punjab',
-  'Rajasthan', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'
-];
-
-export const MARKING_SCHEMES = {
-  'jee_main':      { id: 'jee_main',      label: 'JEE Main / NEET (+4 / -1 / 0)',        correct: 4, incorrect: -1, unattempted: 0 },
-  'jee_adv_mcq':   { id: 'jee_adv_mcq',   label: 'JEE Advanced (+4 / -2 / 0)',           correct: 4, incorrect: -2, unattempted: 0 },
-  'bitsat':        { id: 'bitsat',        label: 'BITSAT / CAT / JEE Adv (+3 / -1 / 0)', correct: 3, incorrect: -1, unattempted: 0 },
-  'cuet':          { id: 'cuet',          label: 'CUET UG (+5 / -1 / 0)',                correct: 5, incorrect: -1, unattempted: 0 },
-  'ssc_t1':        { id: 'ssc_t1',        label: 'SSC CGL / CHSL Tier 1 (+2 / -0.5)',    correct: 2, incorrect: -0.5, unattempted: 0 },
-  'ssc_gd':        { id: 'ssc_gd',        label: 'SSC GD (+2 / -0.25 / 0)',              correct: 2, incorrect: -0.25, unattempted: 0 },
-  'ssc_mts_s2':    { id: 'ssc_mts_s2',    label: 'SSC MTS Session II (+3 / -1 / 0)',     correct: 3, incorrect: -1, unattempted: 0 },
-  'upsc_prelims':  { id: 'upsc_prelims',  label: 'UPSC Prelims (+2 / -0.66 / 0)',        correct: 2, incorrect: -0.66, unattempted: 0 },
-  'nda_gat':       { id: 'nda_gat',       label: 'NDA GAT (+4 / -1.33 / 0)',             correct: 4, incorrect: -1.33, unattempted: 0 },
-  'gate_2m':       { id: 'gate_2m',       label: 'GATE 2-Mark MCQ (+2 / -0.66 / 0)',     correct: 2, incorrect: -0.66, unattempted: 0 },
-  'ca_mcq':        { id: 'ca_mcq',        label: 'CA / CLAT MCQ (+1 / -0.25 / 0)',       correct: 1, incorrect: -0.25, unattempted: 0 },
-  'no_neg':        { id: 'no_neg',        label: 'CFA / FRM / ACCA / Boards (+1 / 0)',   correct: 1, incorrect: 0, unattempted: 0 },
-  'custom':        { id: 'custom',        label: 'Custom Marking Scheme',                correct: 4, incorrect: -1, unattempted: 0 }
-};
-
-// Competitive Game-Style Rank Ladder (Iron -> Apex Legend)
-export const GAME_RANKS = [
-  { name: 'Iron',        tier: 'Division I',   minXp: 0,    badge: '🛡️' },
-  { name: 'Bronze',      tier: 'Division II',  minXp: 150,  badge: '🥉' },
-  { name: 'Silver',      tier: 'Division III', minXp: 400,  badge: '🥈' },
-  { name: 'Gold',        tier: 'Division IV',  minXp: 800,  badge: '🥇' },
-  { name: 'Platinum',    tier: 'Elite Tier',   minXp: 1350, badge: '💠' },
-  { name: 'Diamond',     tier: 'Pro Tier',     minXp: 2100, badge: '💎' },
-  { name: 'Heroic',      tier: 'Master Tier',  minXp: 3100, badge: '🔥' },
-  { name: 'Grandmaster', tier: 'Top 1%',       minXp: 4500, badge: '👑' },
-  { name: 'Apex Legend', tier: 'Mythic',       minXp: 6500, badge: '⚡' }
-];
-
-export const ACCENT_THEMES = [
-  { id: 'emerald', name: 'Emerald Focus', cost: 0, swatch: '#3dd598' },
-  { id: 'cobalt',  name: 'Cobalt Precision', cost: 60, swatch: '#5b9dff' },
-  { id: 'amber',   name: 'Solar Amber', cost: 120, swatch: '#f5b942' },
-  { id: 'violet',  name: 'Ultraviolet Flow', cost: 180, swatch: '#a78bfa' },
-  { id: 'crimson', name: 'Crimson Peak', cost: 260, swatch: '#fb7185' }
-];
-
-export const STORE_BANNERS = [
-  { id: 'emerald', name: 'Emerald Summit', cost: 0, grad: 'linear-gradient(135deg,#12352c,#0d1b2a)' },
-  { id: 'midnight', name: 'Obsidian Night Grinder', cost: 80, grad: 'linear-gradient(135deg,#192347,#0c1020)' },
-  { id: 'sunrise', name: '4 AM Brahma Muhurta', cost: 140, grad: 'linear-gradient(135deg,#4b2c1d,#1a1728)' },
-  { id: 'royal', name: 'Rank 1 Gold Aura', cost: 240, grad: 'linear-gradient(135deg,#473612,#121d2b)' }
-];
-
-export const STORE_BADGES = [
-  { id: 'night-owl', name: '🦉 Night Owl', cost: 50 },
-  { id: 'early-bird', name: '🌅 5 AM Club', cost: 50 },
-  { id: 'zero-bleed', name: '🎯 Surgical Accuracy', cost: 90 },
-  { id: 'iron-will', name: '🛡️ Iron Commitment', cost: 130 },
-  { id: 'sopan-og', name: '🪜 Sopan Founder', cost: 180 }
-];
-
-export const INSPIRATION_CARDS = [
-  { id: 'kalam', author: 'Dr. A.P.J. Abdul Kalam', era: 'Missile Man of India', cost: 0, quote: 'Dream is not that which you see while sleeping; it is something that does not let you sleep.' },
-  { id: 'vivekananda', author: 'Swami Vivekananda', era: 'Philosopher & Thinker', cost: 0, quote: 'Arise, awake, and stop not till the goal is reached.' },
-  { id: 'ramanujan', author: 'Srinivasa Ramanujan', era: 'Mathematician', cost: 40, quote: 'An equation has no meaning for me unless it expresses a thought of precision and truth.' },
-  { id: 'curie', author: 'Marie Curie', era: '2x Nobel Laureate', cost: 60, quote: 'Nothing in life is to be feared, it is only to be understood. Now is the time to understand more.' },
-  { id: 'chanakya', author: 'Acharya Chanakya', era: 'Strategist', cost: 80, quote: 'Once you start working on something, do not be afraid of failure and do not abandon it.' },
-  { id: 'sarabhai', author: 'Dr. Vikram Sarabhai', era: 'Father of Indian Space Program', cost: 100, quote: 'He who can listen to the music in the midst of noise can achieve great things.' },
-  { id: 'marcus', author: 'Marcus Aurelius', era: 'Stoic Philosopher', cost: 120, quote: 'You have power over your mind—not outside events. Realize this, and you will find strength.' }
-];
-
-export const AVATAR_CHOICES = ['🎯', '🚀', '🩺', '⚔️', '🏛️', '📊', '🦁', '🦉', '🧠', '🔥', '⚡', '🎓'];
-
-// Simulated Indian AI Pacers so early-stage leaderboards feel competitive & alive
-export const AI_PACERS = [
-  { id: 'bot-1', nickname: 'Aarav Sharma', state: 'Rajasthan', district: 'Kota', exam: 'JEE Main', baseXp: 640, dailyRate: 58, avatar: '🚀' },
-  { id: 'bot-2', nickname: 'Ananya Verma', state: 'Uttar Pradesh', district: 'Lucknow', exam: 'NEET UG', baseXp: 590, dailyRate: 52, avatar: '🩺' },
-  { id: 'bot-3', nickname: 'Rohan Das', state: 'Tripura', district: 'Agartala', exam: 'JEE Main', baseXp: 470, dailyRate: 44, avatar: '⚡' },
-  { id: 'bot-4', nickname: 'Sneha Nair', state: 'Kerala', district: 'Kochi', exam: 'UPSC CSE', baseXp: 720, dailyRate: 61, avatar: '🏛️' },
-  { id: 'bot-5', nickname: 'Vikram Rathore', state: 'Maharashtra', district: 'Pune', exam: 'UPSC NDA', baseXp: 510, dailyRate: 49, avatar: '⚔️' },
-  { id: 'bot-6', nickname: 'Priya Mukherjee', state: 'West Bengal', district: 'Kolkata', exam: 'SSC CGL', baseXp: 430, dailyRate: 39, avatar: '🎯' },
-  { id: 'bot-7', nickname: 'Karthik Reddy', state: 'Telangana', district: 'Hyderabad', exam: 'JEE Advanced', baseXp: 810, dailyRate: 65, avatar: '🧠' },
-  { id: 'bot-8', nickname: 'Meera Iyer', state: 'Tamil Nadu', district: 'Chennai', exam: 'CFA (Levels I / II / III)', baseXp: 550, dailyRate: 46, avatar: '📊' },
-  { id: 'bot-9', nickname: 'Debajit Roy', state: 'Tripura', district: 'Dharmanagar', exam: 'SSC CHSL', baseXp: 360, dailyRate: 35, avatar: '🔥' },
-  { id: 'bot-10', nickname: 'Harshvardhan Patel', state: 'Gujarat', district: 'Ahmedabad', exam: 'CA Foundation', baseXp: 490, dailyRate: 42, avatar: '💼' }
-];
-
-export const EXERCISE_SOURCES = [
-  'Standard Exam Level Questions',
-  'Coaching Module / PYQ Sheet',
-  'Previous Year Questions (PYQ Book)'
-];
-
-export const BOSS_TYPES = [
-  'Chapter Boss',
-  'Advanced Boss',
-  'Master Boss',
-  'Mixed Challenge',
-  'Personal Best Challenge'
+export const PIPELINE_STEPS = [
+  { idx: 0, short: 'Read PYQs', title: '1. Read PYQs', desc: 'Scan 5–10 recent JEE Main PYQs to see what is actually asked.' },
+  { idx: 1, short: 'Formulas', title: '2. Formula Sheet & Summary', desc: 'Build your concise formula sheet and read the chapter theme/summary.' },
+  { idx: 2, short: 'Lecture', title: '3. Watch Lecture', desc: 'Watch with speed-aware Watch Pulse (+XP every 2 min, 50% & 100% chests).' },
+  { idx: 3, short: 'Practice', title: '4. Question Practice', desc: 'Solve timed PYQs and practice sets with Flow Combo & negative-bleed tracking.' },
+  { idx: 4, short: 'Analyse', title: '5. Analyse Q & A', desc: 'Review your post-session accuracy, speed vs JEE pace, and mark bleed.' },
+  { idx: 5, short: 'Error Log', title: '6. Error Notebook Log', desc: 'Log and resolve mistakes. Completing this or Step 7 finishes the chapter.' },
+  { idx: 6, short: 'Revision', title: '7. Schedule Revision Date', desc: 'Auto-calculated spaced revision date based on days left & your stats.' }
 ];
 
 export const SUBJECT_ORDERS = [
@@ -153,228 +20,238 @@ export const SUBJECT_ORDERS = [
   'Chem → Math → Phy',
   'Phy → Math → Chem',
   'Math → Chem → Phy',
-  'Math → Phy → Chem',
-  'Bio → Chem → Phy',
-  'Custom Sequence'
-];
-
-export const INDEPENDENCE_LEVELS = [
-  'Fully independent',
-  'Mostly independent',
-  'Needed hints',
-  'Needed solution or help'
+  'Math → Phy → Chem'
 ];
 
 export const MISTAKE_REASONS = [
-  'Concept gap',
-  'Forgotten formula',
-  'Calculation error',
-  'Misread question',
-  'Silly mistake',
-  'Time pressure',
-  'Guessing',
-  'Did not know how to start',
-  'Other'
+  'Concept gap', 'Forgotten formula', 'Calculation error',
+  'Misread question', 'Silly mistake', 'Time pressure', 'Guessing'
 ];
 
-// Preserved Pre-Loaded JEE Main Subtopics
-export const CHAPTER_CONCEPTS = {
-  'phy-units': {
-    subtopics: ['SI Units & Dimensions', 'Dimensional Analysis & Homogeneity', 'Significant Figures & Rounding', 'Error Propagation (Relative & % Error)', 'Vernier Callipers & Screw Gauge']
-  },
-  'phy-current': {
-    subtopics: ['Drift Velocity & Mobility', 'Ohm’s Law & Temperature Dependence of Resistivity', 'Series-Parallel & Symmetry Circuits', 'Kirchhoff’s Laws (KCL & KVL)', 'Cells in Series & Parallel', 'Wheatstone Bridge & Meter Bridge', 'Galvanometer to Ammeter / Voltmeter']
-  },
-  'phy-dual': {
-    subtopics: ['Photon Energy & Momentum', 'Radiation Pressure (Absorbing vs Reflecting)', 'Photoelectric Effect & Stopping Potential', 'Einstein’s Photoelectric Equation', 'de Broglie Wavelength (Particles & Accelerated Charges)']
-  },
-  'phy-atoms': {
-    subtopics: ['Rutherford Scattering & Distance of Closest Approach', 'Bohr Model Postulates', 'Radius, Velocity & Energy of nth Orbit', 'Hydrogen Spectrum (Lyman, Balmer, Paschen...)', 'Number of Spectral Lines']
-  },
-  'phy-nuclei': {
-    subtopics: ['Nuclear Size & Density', 'Mass Defect & Binding Energy per Nucleon', 'Nuclear Fission & Fusion Q-Value', 'Radioactive Decay Law & Half-Life']
-  },
-  'phy-semi': {
-    subtopics: ['Intrinsic & Extrinsic Semiconductors (n & p type)', 'p-n Junction Diode (Forward & Reverse Bias)', 'Half-Wave & Full-Wave Rectifiers', 'Zener Diode as Voltage Regulator', 'LED, Photodiode & Solar Cell', 'Logic Gates (AND, OR, NOT, NAND, NOR, XOR)']
-  },
-  'phy-ktg': {
-    subtopics: ['Ideal Gas Equation & Gas Laws', 'Pressure of an Ideal Gas', 'RMS, Average & Most Probable Speeds', 'Degrees of Freedom & Law of Equipartition', 'Specific Heats (Cp, Cv, γ) & Mixtures', 'Mean Free Path']
-  },
-  'chem-periodic': {
-    subtopics: ['Modern Periodic Table & Blocks', 'Effective Nuclear Charge (Z_eff)', 'Atomic & Ionic Radii Trends', 'Ionization Enthalpy & Exceptions', 'Electron Gain Enthalpy (Cl > F)', 'Electronegativity & Nature of Oxides']
-  },
-  'chem-atomic': {
-    subtopics: ['Bohr Model & Spectral Lines', 'de Broglie & Heisenberg Uncertainty Principle', 'Quantum Numbers (n, l, m, s)', 'Radial & Angular Nodes', 'Aufbau, Pauli & Hund’s Rules']
-  },
-  'chem-bonding': {
-    subtopics: ['Fajan’s Rules (Covalent Character)', 'VSEPR Theory & Molecular Geometry', 'Hybridisation & Dipole Moment', 'Molecular Orbital Theory (MOT) & Bond Order', 'Hydrogen Bonding']
-  },
-  'chem-coord': {
-    subtopics: ['Werner’s Theory & Ligands (Denticity)', 'IUPAC Nomenclature of Complexes', 'Isomerism (Structural, Geometrical, Optical)', 'Valence Bond Theory (Inner vs Outer Orbital)', 'Crystal Field Theory (Octahedral & Tetrahedral CFSE)', 'Magnetic Moment & Colour']
-  },
-  'chem-kinetics': {
-    subtopics: ['Rate of Reaction & Order vs Molecularity', 'Zero Order Kinetics', 'First Order Kinetics & Half-Life', 'Pseudo First Order Reactions', 'Arrhenius Equation & Activation Energy']
-  },
-  'chem-solutions': {
-    subtopics: ['Concentration Terms (M, m, χ)', 'Henry’s Law & Solubility of Gases', 'Raoult’s Law (Ideal & Non-Ideal Solutions)', 'Colligative Properties (RLVP, ΔTb, ΔTf, π)', 'van’t Hoff Factor (i) & Abnormal Molar Mass']
-  },
-  'math-matrices': {
-    subtopics: ['Types of Matrices & Algebra', 'Transpose, Symmetric & Skew-Symmetric', 'Adjoint & Inverse Properties', 'Cayley-Hamilton Theorem', 'System of Linear Equations']
-  },
-  'math-det': {
-    subtopics: ['Properties of Determinants', 'Area of Triangle & Collinearity', 'Cramer’s Rule (Unique, Infinite, No Solution)', 'Homogeneous Systems (Trivial vs Non-Trivial)']
-  },
-  'math-vectors': {
-    subtopics: ['Section Formula & Collinearity', 'Dot Product & Projection', 'Cross Product & Area of Parallelogram/Triangle', 'Scalar Triple Product (Box Product)', 'Vector Triple Product']
-  },
-  'math-3d': {
-    subtopics: ['Direction Cosines & Direction Ratios', 'Equation of Line (Vector & Cartesian)', 'Angle Between Two Lines', 'Shortest Distance Between Skew & Parallel Lines', 'Foot of Perpendicular & Image of a Point']
-  },
-  'math-stats': {
-    subtopics: ['Mean, Median & Mode', 'Mean Deviation (about Mean & Median)', 'Variance & Standard Deviation', 'Combined Mean & Combined Variance', 'Effect of Change of Origin & Scale']
-  }
+export const MARKING_SCHEMES = {
+  'jee_main': { id: 'jee_main', label: 'JEE Main (+4 / -1 / 0)', correct: 4, incorrect: -1 },
+  'jee_adv_4': { id: 'jee_adv_4', label: 'JEE Advanced (+4 / -2 / 0)', correct: 4, incorrect: -2 },
+  'jee_adv_3': { id: 'jee_adv_3', label: 'JEE Advanced (+3 / -1 / 0)', correct: 3, incorrect: -1 },
+  'custom': { id: 'custom', label: 'Custom Marking Scheme', correct: 4, incorrect: -1 }
 };
 
-const mk = (id, name, subject, priority, syllabusStatus, prereq = []) => ({
-  id, name, subject, priority, syllabusStatus, prereq
-});
-
-export const JEE_MAIN_CHAPTERS = [
-  mk('phy-units', 'Units & Measurements', 'Physics', 'Must Complete', 'Current', []),
-  mk('phy-current', 'Current Electricity', 'Physics', 'Must Complete', 'Current', ['Electrostatics']),
-  mk('phy-dual', 'Dual Nature', 'Physics', 'Must Complete', 'Current', ['Atomic Structure']),
-  mk('phy-atoms', 'Atoms', 'Physics', 'Must Complete', 'Current', ['Electrostatics']),
-  mk('phy-nuclei', 'Nuclei', 'Physics', 'Must Complete', 'Current', ['Atoms']),
-  mk('phy-semi', 'Semiconductors', 'Physics', 'Must Complete', 'Current', ['Current Electricity']),
-  mk('phy-ktg', 'KTG', 'Physics', 'Must Complete', 'Current', ['Units & Measurements']),
-
-  mk('chem-periodic', 'Periodic Table & Periodicity', 'Chemistry', 'Must Complete', 'Current', ['Atomic Structure']),
-  mk('chem-atomic', 'Atomic Structure', 'Chemistry', 'Must Complete', 'Current', ['Mole Concept']),
-  mk('chem-bonding', 'Chemical Bonding & Molecular Structure', 'Chemistry', 'Must Complete', 'Current', ['Periodic Table & Periodicity']),
-  mk('chem-coord', 'Coordination Compounds', 'Chemistry', 'Must Complete', 'Current', ['Chemical Bonding & Molecular Structure']),
-  mk('chem-kinetics', 'Chemical Kinetics', 'Chemistry', 'Must Complete', 'Current', ['Mole Concept']),
-  mk('chem-solutions', 'Solutions', 'Chemistry', 'Must Complete', 'Current', ['Mole Concept']),
-
-  mk('math-matrices', 'Matrices', 'Mathematics', 'Must Complete', 'Current', []),
-  mk('math-det', 'Determinants', 'Mathematics', 'Must Complete', 'Current', ['Matrices']),
-  mk('math-vectors', 'Vector Algebra', 'Mathematics', 'Must Complete', 'Current', []),
-  mk('math-3d', '3D Geometry', 'Mathematics', 'Must Complete', 'Current', ['Vector Algebra']),
-  mk('math-stats', 'Statistics', 'Mathematics', 'Must Complete', 'Current', []),
-
-  mk('phy-motion1d', 'Motion in a Straight Line', 'Physics', 'Next in Line', 'Current', ['Units & Measurements']),
-  mk('phy-electro', 'Electrostatics', 'Physics', 'Next in Line', 'Current', ['Vector Algebra']),
-  mk('phy-mag', 'Moving Charges & Magnetism', 'Physics', 'Next in Line', 'Current', ['Current Electricity', 'Vector Algebra']),
-  mk('phy-ray', 'Ray Optics', 'Physics', 'Next in Line', 'Current', []),
-  mk('phy-thermo', 'Thermodynamics', 'Physics', 'Next in Line', 'Current', ['KTG']),
-  mk('phy-motion2d', 'Motion in a Plane', 'Physics', 'Next in Line', 'Current', ['Motion in a Straight Line', 'Vector Algebra']),
-  mk('phy-nlm', 'Laws of Motion', 'Physics', 'Next in Line', 'Current', ['Motion in a Plane']),
-  mk('phy-wpe', 'Work, Power & Energy', 'Physics', 'Next in Line', 'Current', ['Laws of Motion']),
-  mk('phy-cap', 'Capacitance', 'Physics', 'Next in Line', 'Current', ['Electrostatics']),
-
-  mk('chem-mole', 'Mole Concept', 'Chemistry', 'Next in Line', 'Current', []),
-  mk('chem-thermo', 'Chemical Thermodynamics & Thermochemistry', 'Chemistry', 'Next in Line', 'Current', ['Mole Concept']),
-  mk('chem-dfblock', 'd- & f-Block Elements', 'Chemistry', 'Next in Line', 'Current', ['Periodic Table & Periodicity']),
-  mk('chem-redox', 'Redox Reactions', 'Chemistry', 'Next in Line', 'Current', ['Mole Concept']),
-  mk('chem-electro', 'Electrochemistry', 'Chemistry', 'Next in Line', 'Current', ['Redox Reactions']),
-
-  mk('math-seq', 'Sequence & Series', 'Mathematics', 'Next in Line', 'Current', []),
-  mk('math-limits', 'Limits', 'Mathematics', 'Next in Line', 'Current', ['Functions']),
-  mk('math-cont', 'Continuity & Differentiability', 'Mathematics', 'Next in Line', 'Current', ['Limits']),
-  mk('math-binom', 'Binomial Theorem', 'Mathematics', 'Next in Line', 'Current', []),
-  mk('math-prob', 'Probability', 'Mathematics', 'Next in Line', 'Current', ['Permutations & Combinations']),
-
-  mk('phy-grav', 'Gravitation', 'Physics', 'If Time Remains', 'Current', ['Laws of Motion']),
-  mk('phy-emi', 'EMI', 'Physics', 'If Time Remains', 'Current', ['Moving Charges & Magnetism']),
-  mk('phy-ac', 'AC', 'Physics', 'If Time Remains', 'Current', ['EMI']),
-  mk('phy-emw', 'EM Waves', 'Physics', 'If Time Remains', 'Current', ['AC']),
-
-  mk('chem-iupac', 'IUPAC', 'Chemistry', 'If Time Remains', 'Current', ['Chemical Bonding & Molecular Structure']),
-  mk('chem-goc', 'GOC', 'Chemistry', 'If Time Remains', 'Current', ['IUPAC']),
-  mk('chem-iso', 'Isomerism', 'Chemistry', 'If Time Remains', 'Current', ['GOC']),
-  mk('chem-hydro', 'Hydrocarbons', 'Chemistry', 'If Time Remains', 'Current', ['GOC', 'Isomerism']),
-
-  mk('math-lines', 'Straight Lines', 'Mathematics', 'If Time Remains', 'Current', []),
-  mk('math-conics', 'Conic Sections', 'Mathematics', 'If Time Remains', 'Current', ['Straight Lines']),
-  mk('math-func', 'Functions', 'Mathematics', 'If Time Remains', 'Current', ['Sets & Relations']),
-  mk('math-diffeq', 'Differential Equations', 'Mathematics', 'If Time Remains', 'Current', ['Indefinite & Definite Integration']),
-
-  mk('phy-rot', 'Rotational Motion', 'Physics', 'Others', 'Current', ['Work, Power & Energy']),
-  mk('phy-solids-fluids', 'Properties of Solids & Liquids', 'Physics', 'Others', 'Current', ['Laws of Motion']),
-  mk('phy-osc', 'Oscillations (SHM)', 'Physics', 'Others', 'Current', ['Laws of Motion']),
-  mk('phy-waves', 'Waves', 'Physics', 'Others', 'Current', ['Oscillations (SHM)']),
-  mk('phy-waveopt', 'Wave Optics', 'Physics', 'Others', 'Current', ['Ray Optics', 'Waves']),
-  mk('phy-magmat', 'Magnetism & Matter', 'Physics', 'Others', 'Current', ['Moving Charges & Magnetism']),
-  mk('phy-exp', 'Experimental Skills (Physics)', 'Physics', 'Others', 'Current', ['Units & Measurements']),
-
-  mk('chem-eq', 'Equilibrium (Chemical & Ionic)', 'Chemistry', 'Others', 'Current', ['Mole Concept']),
-  mk('chem-pblock', 'p-Block Elements (Reduced Syllabus)', 'Chemistry', 'Others', 'Current', ['Periodic Table & Periodicity']),
-  mk('chem-purif', 'Purification & Characterisation of Organic Compounds', 'Chemistry', 'Others', 'Current', ['GOC']),
-  mk('chem-halo', 'Haloalkanes & Haloarenes', 'Chemistry', 'Others', 'Current', ['GOC', 'Hydrocarbons']),
-  mk('chem-alc', 'Alcohols, Phenols & Ethers', 'Chemistry', 'Others', 'Current', ['Haloalkanes & Haloarenes']),
-  mk('chem-ald', 'Aldehydes, Ketones & Carboxylic Acids', 'Chemistry', 'Others', 'Current', ['Alcohols, Phenols & Ethers']),
-  mk('chem-amines', 'Amines (Nitrogen Compounds)', 'Chemistry', 'Others', 'Current', ['GOC']),
-  mk('chem-bio', 'Biomolecules', 'Chemistry', 'Others', 'Current', ['GOC']),
-  mk('chem-prac', 'Principles Related to Practical Chemistry', 'Chemistry', 'Others', 'Current', ['Coordination Compounds']),
-
-  mk('math-sets', 'Sets & Relations', 'Mathematics', 'Others', 'Current', []),
-  mk('math-complex', 'Complex Numbers & Quadratic Equations', 'Mathematics', 'Others', 'Current', []),
-  mk('math-pnc', 'Permutations & Combinations', 'Mathematics', 'Others', 'Current', []),
-  mk('math-trig', 'Trigonometry & Inverse Trigonometric Functions', 'Mathematics', 'Others', 'Current', []),
-  mk('math-circles', 'Circles', 'Mathematics', 'Others', 'Current', ['Straight Lines']),
-  mk('math-aod', 'Applications of Derivatives', 'Mathematics', 'Others', 'Current', ['Continuity & Differentiability']),
-  mk('math-integ', 'Indefinite & Definite Integration', 'Mathematics', 'Others', 'Current', ['Continuity & Differentiability']),
-  mk('math-area', 'Area Under Curves', 'Mathematics', 'Others', 'Current', ['Indefinite & Definite Integration']),
-
-  mk('del-phy-comm', 'Communication Systems', 'Physics', 'Deleted / Historical', 'Removed / Historical', []),
-  mk('del-chem-states', 'States of Matter (Gaseous & Liquid)', 'Chemistry', 'Deleted / Historical', 'Removed / Historical', []),
-  mk('del-chem-solid', 'Solid State', 'Chemistry', 'Deleted / Historical', 'Removed / Historical', []),
-  mk('del-chem-surface', 'Surface Chemistry', 'Chemistry', 'Deleted / Historical', 'Removed / Historical', []),
-  mk('del-chem-sblock', 's-Block Elements', 'Chemistry', 'Deleted / Historical', 'Removed / Historical', []),
-  mk('del-chem-hydrogen', 'Hydrogen', 'Chemistry', 'Deleted / Historical', 'Removed / Historical', []),
-  mk('del-chem-metal', 'Metallurgy (General Principles)', 'Chemistry', 'Deleted / Historical', 'Removed / Historical', []),
-  mk('del-chem-poly', 'Polymers', 'Chemistry', 'Deleted / Historical', 'Removed / Historical', []),
-  mk('del-chem-everyday', 'Chemistry in Everyday Life', 'Chemistry', 'Deleted / Historical', 'Removed / Historical', []),
-  mk('del-chem-env', 'Environmental Chemistry', 'Chemistry', 'Deleted / Historical', 'Removed / Historical', []),
-  mk('del-math-mi', 'Mathematical Induction', 'Mathematics', 'Deleted / Historical', 'Removed / Historical', []),
-  mk('del-math-mr', 'Mathematical Reasoning', 'Mathematics', 'Deleted / Historical', 'Removed / Historical', [])
+export const LEAGUES = [
+  { name: 'Bronze Circuit', minElo: 0, color: '#cd7f32' },
+  { name: 'Silver Vanguard', minElo: 1200, color: '#cbd5e1' },
+  { name: 'Gold Tactician', minElo: 1550, color: '#ffb800' },
+  { name: 'Platinum Apex', minElo: 2000, color: '#00e5ff' },
+  { name: 'Obsidian Titan', minElo: 2600, color: '#a855f7' },
+  { name: 'Grandmaster', minElo: 3400, color: '#10f5a0' }
 ];
 
-export function getExamById(id) {
-  return EXAM_CATALOG.find((e) => e.id === id) || EXAM_CATALOG[0];
-}
+export const STORE_ITEMS = [
+  // Themes
+  { id: 'theme-cyber', type: 'theme', val: 'cyber', name: 'Cyber Cyan', price: 0, tier: 'Free', swatch: 'linear-gradient(135deg,#00e5ff,#10f5a0)', desc: 'Default obsidian & electric cyan.' },
+  { id: 'theme-matrix', type: 'theme', val: 'matrix', name: 'Emerald Matrix', price: 150, tier: 'Cheap', swatch: 'linear-gradient(135deg,#10f5a0,#00b4d8)', desc: 'Crisp emerald terminal glow.' },
+  { id: 'theme-solar', type: 'theme', val: 'solar', name: 'Solar Obsidian', price: 300, tier: 'Mid', swatch: 'linear-gradient(135deg,#ffb800,#ff6b35)', desc: 'High-contrast molten gold & amber.' },
+  { id: 'theme-phantom', type: 'theme', val: 'phantom', name: 'Violet Phantom', price: 650, tier: 'Premium', swatch: 'linear-gradient(135deg,#a855f7,#ec4899)', desc: 'Deep ultraviolet focus aura.' },
+  { id: 'theme-crimson', type: 'theme', val: 'crimson', name: 'Crimson Apex', price: 1200, tier: 'Elite', swatch: 'linear-gradient(135deg,#ff4d6d,#ff9f1c)', desc: 'Championship red & gold.' },
+  // Avatars
+  { id: 'avatar-bolt', type: 'avatar', val: '⚡', name: 'Volt Emblem', price: 0, tier: 'Free', swatch: '#131d33', desc: 'Clean starter emblem.' },
+  { id: 'avatar-atom', type: 'avatar', val: '⚛️', name: 'Quantum Core', price: 100, tier: 'Cheap', swatch: '#131d33', desc: 'Physics precision badge.' },
+  { id: 'avatar-crown', type: 'avatar', val: '👑', name: 'Apex Crown', price: 500, tier: 'Premium', swatch: '#1c1917', desc: 'Reserved for top bracket.' },
+  { id: 'avatar-dragon', type: 'avatar', val: '🐉', name: 'Obsidian Dragon', price: 1500, tier: 'Elite', swatch: '#1e1b4b', desc: 'Rare prestige avatar.' },
+  // Titles
+  { id: 'title-aspirant', type: 'title', val: 'Aspirant', price: 0, tier: 'Free', swatch: '#0f172a', desc: 'Standard rank title.' },
+  { id: 'title-sniper', type: 'title', val: 'Accuracy Sniper', price: 250, tier: 'Mid', swatch: '#0f172a', desc: 'Zero-bleed specialist.' },
+  { id: 'title-relentless', type: 'title', val: 'Relentless', price: 800, tier: 'Premium', swatch: '#0f172a', desc: 'Unbroken streak identity.' },
+  { id: 'title-titan', type: 'title', val: 'AIR Contender', price: 2000, tier: 'Elite', swatch: '#0f172a', desc: 'Ultimate prestige title.' },
+  // Consumables
+  { id: 'item-shield', type: 'shield', val: 1, name: 'Streak Shield', price: 200, tier: 'Utility', swatch: 'linear-gradient(135deg,#1e293b,#334155)', desc: 'Protects your streak on a missed day.' }
+];
 
-export function getLadderForExam(_examId) {
-  return GAME_RANKS;
-}
+const mk = (id, name, subject, priority) => ({ id, name, subject, priority });
 
-export function getStarterChaptersForExam(examId, subjects = []) {
-  if (examId === 'jee-main' || examId === 'jee-adv') return JEE_MAIN_CHAPTERS;
-  const subList = subjects.length ? subjects : getExamById(examId).subjects;
-  const list = [];
-  subList.forEach((subj, si) => {
-    list.push(mk(`auto-${si}-1`, `${subj} — Foundations & Core Module 1`, subj, 'Must Complete', 'Current', []));
-    list.push(mk(`auto-${si}-2`, `${subj} — High-Yield Module 2`, subj, 'Must Complete', 'Current', []));
-    list.push(mk(`auto-${si}-3`, `${subj} — Practice & PYQ Module 3`, subj, 'Next in Line', 'Current', []));
-  });
-  return list;
-}
+// Exact 100-Chapter Syllabus Structure (Priority 1, Priority 2, Priority 3, Others, JEE Main Deleted)
+export const SYLLABUS_CHAPTERS = [
+  // === PRIORITY 1 (20) ===
+  mk('p1-phy-units', 'Units and Measurements', 'Physics', 'Priority 1'),
+  mk('p1-phy-current', 'Current Electricity', 'Physics', 'Priority 1'),
+  mk('p1-phy-dual', 'Dual Nature of Radiation and Matter', 'Physics', 'Priority 1'),
+  mk('p1-phy-atoms', 'Atoms', 'Physics', 'Priority 1'),
+  mk('p1-phy-nuclei', 'Nuclei', 'Physics', 'Priority 1'),
+  mk('p1-phy-semi', 'Semiconductor Electronics', 'Physics', 'Priority 1'),
+  mk('p1-phy-ktg', 'Kinetic Theory (KTG)', 'Physics', 'Priority 1'),
+  mk('p1-phy-mathtools', 'Mathematical Tools', 'Physics', 'Priority 1'),
 
-export function getChapterConcepts(chapterId) {
-  return CHAPTER_CONCEPTS[chapterId] || {
-    subtopics: ['Core Theory & Definitions', 'Standard Derivations & Concepts', 'Standard Reference / NCERT Points', 'Previous Year Question Patterns']
-  };
-}
+  mk('p1-chem-periodic', 'Periodic Table & Periodicity', 'Chemistry', 'Priority 1'),
+  mk('p1-chem-atomic', 'Atomic Structure', 'Chemistry', 'Priority 1'),
+  mk('p1-chem-bonding', 'Chemical Bonding', 'Chemistry', 'Priority 1'),
+  mk('p1-chem-coord', 'Coordination Compounds', 'Chemistry', 'Priority 1'),
+  mk('p1-chem-kinetics', 'Chemical Kinetics', 'Chemistry', 'Priority 1'),
+  mk('p1-chem-solutions', 'Solutions', 'Chemistry', 'Priority 1'),
 
-export function getRotationQueueFromList(chapters, subjectOrder = []) {
-  const tiers = ['Must Complete', 'Next in Line', 'If Time Remains', 'Others'];
-  const subjects = subjectOrder.length
-    ? subjectOrder
-    : [...new Set(chapters.filter((c) => c.syllabusStatus === 'Current').map((c) => c.subject))];
+  mk('p1-math-matrices', 'Matrices', 'Mathematics', 'Priority 1'),
+  mk('p1-math-det', 'Determinants', 'Mathematics', 'Priority 1'),
+  mk('p1-math-vectors', 'Vector Algebra', 'Mathematics', 'Priority 1'),
+  mk('p1-math-3d', 'Three Dimensional Geometry', 'Mathematics', 'Priority 1'),
+  mk('p1-math-stats', 'Statistics', 'Mathematics', 'Priority 1'),
+  mk('p1-math-basic', 'Basic Mathematics', 'Mathematics', 'Priority 1'),
+
+  // === PRIORITY 2 (21) ===
+  mk('p2-phy-1d', 'Motion in a Straight Line', 'Physics', 'Priority 2'),
+  mk('p2-phy-2d', 'Motion in a Plane', 'Physics', 'Priority 2'),
+  mk('p2-phy-nlm', 'Laws of Motion', 'Physics', 'Priority 2'),
+  mk('p2-phy-circ', 'Circular Motion', 'Physics', 'Priority 2'),
+  mk('p2-phy-wpe', 'Work, Energy and Power', 'Physics', 'Priority 2'),
+  mk('p2-phy-thermo', 'Thermodynamics', 'Physics', 'Priority 2'),
+  mk('p2-phy-efield', 'Electric Charges and Fields', 'Physics', 'Priority 2'),
+  mk('p2-phy-epot', 'Electrostatic Potential', 'Physics', 'Priority 2'),
+  mk('p2-phy-cap', 'Capacitance', 'Physics', 'Priority 2'),
+  mk('p2-phy-mag', 'Moving Charges and Magnetism', 'Physics', 'Priority 2'),
+  mk('p2-phy-ray', 'Ray Optics', 'Physics', 'Priority 2'),
+
+  mk('p2-chem-mole', 'Mole Concept', 'Chemistry', 'Priority 2'),
+  mk('p2-chem-redox', 'Redox Reactions', 'Chemistry', 'Priority 2'),
+  mk('p2-chem-thermo', 'Chemical Thermodynamics', 'Chemistry', 'Priority 2'),
+  mk('p2-chem-electro', 'Electrochemistry', 'Chemistry', 'Priority 2'),
+  mk('p2-chem-df', 'd- and f-Block Elements', 'Chemistry', 'Priority 2'),
+
+  mk('p2-math-seq', 'Sequence and Series', 'Mathematics', 'Priority 2'),
+  mk('p2-math-lcd', 'Limit, Continuity & Differentiability', 'Mathematics', 'Priority 2'),
+  mk('p2-math-mod', 'Method of Differentiation', 'Mathematics', 'Priority 2'),
+  mk('p2-math-binom', 'Binomial Theorem', 'Mathematics', 'Priority 2'),
+  mk('p2-math-prob', 'Probability', 'Mathematics', 'Priority 2'),
+
+  // === PRIORITY 3 (14) ===
+  mk('p3-phy-grav', 'Gravitation', 'Physics', 'Priority 3'),
+  mk('p3-phy-emi', 'Electromagnetic Induction (EMI)', 'Physics', 'Priority 3'),
+  mk('p3-phy-ac', 'Alternating Current (AC)', 'Physics', 'Priority 3'),
+  mk('p3-phy-emw', 'Electromagnetic Waves', 'Physics', 'Priority 3'),
+
+  mk('p3-chem-iupac', 'IUPAC Nomenclature', 'Chemistry', 'Priority 3'),
+  mk('p3-chem-goc', 'General Organic Chemistry (GOC)', 'Chemistry', 'Priority 3'),
+  mk('p3-chem-iso', 'Isomerism', 'Chemistry', 'Priority 3'),
+  mk('p3-chem-hydro', 'Hydrocarbon', 'Chemistry', 'Priority 3'),
+
+  mk('p3-math-lines', 'Straight Lines', 'Mathematics', 'Priority 3'),
+  mk('p3-math-parabola', 'Parabola', 'Mathematics', 'Priority 3'),
+  mk('p3-math-ellipse', 'Ellipse', 'Mathematics', 'Priority 3'),
+  mk('p3-math-hyperbola', 'Hyperbola', 'Mathematics', 'Priority 3'),
+  mk('p3-math-func', 'Functions', 'Mathematics', 'Priority 3'),
+  mk('p3-math-diffeq', 'Differential Equation', 'Mathematics', 'Priority 3'),
+
+  // === OTHERS (31) ===
+  mk('ot-phy-com', 'Centre of Mass & System of Particles', 'Physics', 'Others'),
+  mk('ot-phy-rot', 'Rotational Motion', 'Physics', 'Others'),
+  mk('ot-phy-solids', 'Mechanical Properties of Solids', 'Physics', 'Others'),
+  mk('ot-phy-fluids', 'Mechanical Properties of Fluids', 'Physics', 'Others'),
+  mk('ot-phy-thermal', 'Thermal Properties of Matter', 'Physics', 'Others'),
+  mk('ot-phy-shm', 'Oscillations (SHM)', 'Physics', 'Others'),
+  mk('ot-phy-waves', 'Waves', 'Physics', 'Others'),
+  mk('ot-phy-magmat', 'Magnetism and Matter', 'Physics', 'Others'),
+  mk('ot-phy-waveopt', 'Wave Optics', 'Physics', 'Others'),
+  mk('ot-phy-exp', 'Experimental Skills', 'Physics', 'Others'),
+
+  mk('ot-chem-chemeq', 'Chemical Equilibrium', 'Chemistry', 'Others'),
+  mk('ot-chem-ioniceq', 'Ionic Equilibrium', 'Chemistry', 'Others'),
+  mk('ot-chem-pblock', 'p-Block Elements', 'Chemistry', 'Others'),
+  mk('ot-chem-purif', 'Purification of Organic Compounds', 'Chemistry', 'Others'),
+  mk('ot-chem-halo', 'Haloalkanes and Haloarenes', 'Chemistry', 'Others'),
+  mk('ot-chem-alc', 'Alcohols, Phenols and Ethers', 'Chemistry', 'Others'),
+  mk('ot-chem-ald', 'Aldehydes, Ketones & Carboxylic Acids', 'Chemistry', 'Others'),
+  mk('ot-chem-amines', 'Amines', 'Chemistry', 'Others'),
+  mk('ot-chem-bio', 'Biomolecules', 'Chemistry', 'Others'),
+  mk('ot-chem-salt', 'Salt Analysis & Practical Chemistry', 'Chemistry', 'Others'),
+
+  mk('ot-math-sets', 'Sets & Relations', 'Mathematics', 'Others'),
+  mk('ot-math-quad', 'Quadratic Equations', 'Mathematics', 'Others'),
+  mk('ot-math-complex', 'Complex Number', 'Mathematics', 'Others'),
+  mk('ot-math-pnc', 'Permutations and Combinations', 'Mathematics', 'Others'),
+  mk('ot-math-trig', 'Trigonometric Functions', 'Mathematics', 'Others'),
+  mk('ot-math-itf', 'Inverse Trigonometric Functions', 'Mathematics', 'Others'),
+  mk('ot-math-circles', 'Circles', 'Mathematics', 'Others'),
+  mk('ot-math-aod', 'Application of Derivatives', 'Mathematics', 'Others'),
+  mk('ot-math-indef', 'Indefinite Integration', 'Mathematics', 'Others'),
+  mk('ot-math-def', 'Definite Integration', 'Mathematics', 'Others'),
+  mk('ot-math-area', 'Application of Integrals', 'Mathematics', 'Others'),
+
+  // === JEE MAIN DELETED (14) ===
+  mk('del-phy-comm', 'Communication Systems', 'Physics', 'JEE Main Deleted'),
+  mk('del-chem-states', 'States of Matter', 'Chemistry', 'JEE Main Deleted'),
+  mk('del-chem-solid', 'The Solid State', 'Chemistry', 'JEE Main Deleted'),
+  mk('del-chem-surface', 'Surface Chemistry', 'Chemistry', 'JEE Main Deleted'),
+  mk('del-chem-sblock', 's-Block Elements', 'Chemistry', 'JEE Main Deleted'),
+  mk('del-chem-hydrogen', 'Hydrogen', 'Chemistry', 'JEE Main Deleted'),
+  mk('del-chem-metal', 'Metallurgy', 'Chemistry', 'JEE Main Deleted'),
+  mk('del-chem-poly', 'Polymers', 'Chemistry', 'JEE Main Deleted'),
+  mk('del-chem-everyday', 'Chemistry in Everyday Life', 'Chemistry', 'JEE Main Deleted'),
+  mk('del-chem-env', 'Environmental Chemistry', 'Chemistry', 'JEE Main Deleted'),
+  mk('del-math-sot', 'Solution of Triangle', 'Mathematics', 'JEE Main Deleted'),
+  mk('del-math-trigeq', 'Trigonometric Equation', 'Mathematics', 'JEE Main Deleted'),
+  mk('del-math-mi', 'Mathematical Induction', 'Mathematics', 'JEE Main Deleted'),
+  mk('del-math-mr', 'Mathematical Reasoning', 'Mathematics', 'JEE Main Deleted')
+];
+
+// Interleaved P -> C -> M Rotation inside each Priority Tier
+export function getPcmRotationQueue() {
+  const tiers = ['Priority 1', 'Priority 2', 'Priority 3', 'Others'];
   const queue = [];
   for (const tier of tiers) {
-    for (const subj of subjects) {
-      queue.push(...chapters.filter((c) => c.priority === tier && c.subject === subj && c.syllabusStatus === 'Current'));
+    const P = SYLLABUS_CHAPTERS.filter((c) => c.priority === tier && c.subject === 'Physics');
+    const C = SYLLABUS_CHAPTERS.filter((c) => c.priority === tier && c.subject === 'Chemistry');
+    const M = SYLLABUS_CHAPTERS.filter((c) => c.priority === tier && c.subject === 'Mathematics');
+    const maxLen = Math.max(P.length, C.length, M.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (P[i]) queue.push(P[i]);
+      if (C[i]) queue.push(C[i]);
+      if (M[i]) queue.push(M[i]);
     }
   }
   return queue;
+}
+
+// 100 Mathematical AI Pacers (Deterministic daily growth curve, subtle non-linear variance)
+const BOT_FIRST = ['Aarav','Vihaan','Aditya','Rohan','Kabir','Arjun','Siddharth','Pranav','Dev','Ishaan','Ananya','Diya','Kavya','Riya','Sneha','Tanvi','Meera','Priya','Neha','Aisha','Karan','Yash','Harsh','Nikhil','Ritvik','Saurabh','Manav','Aryan','Kunal','Varun','Shreya','Nandini','Aditi','Pooja','Kritika','Sanya','Avni','Tanya','Simran','Manya'];
+const BOT_LAST = ['_JEE','_AIR','_27','_IIT','_Phy','_Chem','_Math','_Pro','_X','_Zero'];
+const STATES = [
+  { state: 'Tripura', districts: ['North Tripura', 'West Tripura', 'Gomati', 'Unakoti'] },
+  { state: 'Rajasthan', districts: ['Kota', 'Jaipur', 'Udaipur', 'Jodhpur'] },
+  { state: 'Maharashtra', districts: ['Pune', 'Mumbai', 'Nagpur', 'Nashik'] },
+  { state: 'Delhi', districts: ['South Delhi', 'Dwarka', 'Rohini', 'East Delhi'] },
+  { state: 'Uttar Pradesh', districts: ['Lucknow', 'Noida', 'Kanpur', 'Varanasi'] },
+  { state: 'West Bengal', districts: ['Kolkata', 'Siliguri', 'Howrah', 'Durgapur'] },
+  { state: 'Karnataka', districts: ['Bengaluru', 'Mysuru', 'Mangaluru', 'Hubballi'] },
+  { state: 'Telangana', districts: ['Hyderabad', 'Warangal', 'Nizamabad', 'Karimnagar'] }
+];
+
+export function generateAiPacers(userExam = 'JEE Main 2027') {
+  const startMs = new Date(`${CAMPAIGN_START}T00:00:00`).getTime();
+  const daysElapsed = Math.max(0.5, (Date.now() - startMs) / 86400000);
+  const bots = [];
+  for (let i = 0; i < 100; i++) {
+    const seed = (i + 1) * 1.61803398875;
+    const fname = BOT_FIRST[i % BOT_FIRST.length];
+    const suffix = BOT_LAST[(i * 3) % BOT_LAST.length];
+    const stObj = STATES[i % STATES.length];
+    const dist = stObj.districts[(i * 7) % stObj.districts.length];
+
+    // Mathematical growth: Elo = base + dailyRate * t + log-acceleration + subtle daily oscillation
+    const tierFactor = (i / 99); // 0..1 spread
+    const baseElo = 920 + Math.round(tierFactor * 950);
+    const dailyEloRate = 18 + (tierFactor * 42) + ((Math.sin(seed * 5) + 1) * 4);
+    const wave = Math.sin(daysElapsed * 0.7 + seed) * 14;
+    const elo = Math.round(baseElo + (dailyEloRate * daysElapsed) + (Math.log1p(daysElapsed) * 18) + wave);
+
+    // Mathematical study hours: consistent daily accumulation (2.2h to 7.8h/day)
+    const dailyHrs = 2.1 + (tierFactor * 5.2) + (Math.cos(seed * 3) * 0.4);
+    const studySec = Math.round((dailyHrs * daysElapsed + (i % 5) * 0.35) * 3600);
+
+    bots.push({
+      id: `pacer-${i + 1}`,
+      name: `${fname}${suffix}${i >= 40 ? (i % 9) + 1 : ''}`,
+      exam: userExam,
+      state: stObj.state,
+      district: dist,
+      elo,
+      studySec,
+      isBot: true
+    });
+  }
+  return bots;
 }

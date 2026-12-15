@@ -1,100 +1,63 @@
-// SOPAN Persistent State Store (Seamless Cloud-First + Offline IndexedDB Fallback)
+// ASCEND v4 IndexedDB Persistent Local Store (Backward-compatible with Supabase)
 
-import { DEFAULT_CAMPAIGN_START, DEFAULT_CAMPAIGN_END, getStarterChaptersForExam } from './data.js?v=6';
-
-const DB_NAME = 'sopan_study_db';
+const DB_NAME = 'ascend_jee_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv';
-const STATE_KEY = 'sopan_state_v1';
-
-function todayIso() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+const STATE_KEY = 'ascend_state_v1';
+const CLOUD_CFG_KEY = 'ascend_cloud_cfg_v1';
 
 export function createFreshState() {
   return {
     schemaVersion: 4,
-    appName: 'SOPAN',
+    appName: 'ASCEND',
     updatedAt: new Date().toISOString(),
-    onboarded: false,
-    tourDone: false,
     profile: {
-      nickname: 'Aspirant',
-      avatar: '🎯',
-      avatarPhoto: '',
-      state: 'All India',
-      district: 'General',
-      examId: 'jee-main',
-      examName: 'JEE Main',
-      subjects: ['Physics', 'Chemistry', 'Mathematics'],
-      prepStart: todayIso(),
-      prepEnd: DEFAULT_CAMPAIGN_END,
-      activeBanner: 'emerald',
-      activeBadge: ''
+      name: '',
+      exam: 'JEE Main 2027',
+      state: 'Tripura',
+      district: 'North Tripura',
+      avatar: '⚡',
+      title: 'Aspirant',
+      onboarded: false
     },
-    xp: 0,
-    coins: 50,
+    xp: 1000, // Elo-style starting rating
+    coins: 120,
     awardedXpIds: {},
-    ownedItems: {
-      accents: ['emerald'],
-      banners: ['emerald'],
-      badges: [],
-      cards: ['kalam', 'vivekananda']
+    activeChapterId: 'p1-phy-units',
+    activeStep: 0, // 0..6 for the 7-step sequential pipeline
+    chapterStartedAt: {}, // { [chapterId]: isoString } for 2-day rotation suggestion
+    chapterSteps: {
+      // Mathematical Tools & Basic Mathematics pre-ticked as prerequisite foundations
+      'p1-phy-mathtools': { steps: [true, true, true, true, true, true, true], completed: true },
+      'p1-math-basic': { steps: [true, true, true, true, true, true, true], completed: true }
     },
-    customChapters: [],
-    activeChapterId: 'phy-units',
-    lectures: {},
-    subtopicsDone: {},
-    customFormulas: {},
-    exercises: [],
-    bosses: [],
-    mistakes: [],
-    reviewLater: [],
-    revisions: {},
+    lectures: {},       // { [chapterId]: { totalSec, watchedSec, speed, mode, ytUrl, ytId, halfClaimed, fullClaimed } }
+    exercises: [],      // Question Practice sessions
+    mistakes: [],       // Error Notebook
+    revisions: {},      // { [chapterId]: { nextDate, history: [] } }
     mockTests: [],
-    chapterMeta: {},
-    objectives: [],
-    achievements: [],
-    activityLog: [],
-    localFeed: [],
-    wellbeing: {
-      activeSecToday: 0,
-      driftSecToday: 0,
-      driftDate: todayIso(),
-      distractionLogs: []
+    focusSessions: [],  // Manual standalone Focus Timer logs: [{ id, sec, label, ts }]
+    bounties: {},       // { [dateKey]: [{ id, title, rewardCoins, done }] }
+    store: {
+      owned: ['theme-cyber', 'avatar-bolt', 'title-aspirant'],
+      equippedTheme: 'cyber',
+      equippedAvatar: '⚡',
+      equippedTitle: 'Aspirant'
     },
+    activityLog: [],
     streakMeta: {
-      shields: 0,
+      shields: 1,
       lastShieldDayCount: 0,
-      shieldUsedDates: []
+      shieldUsedDates: [],
+      lastOpenDate: ''
     },
     settings: {
-      theme: 'dark',
-      accent: 'emerald',
-      wallpaper: 'auto',
-      fontSize: 'normal',
+      accent: 'cyber',
       soundEnabled: true,
-      showInspirationCards: false,
-      breathingEnabled: true,
       defaultBatchSize: 15,
-      defaultCountdownSec: 120,
-      remindersEnabled: false,
-      driftNudgeEnabled: true,
-      sleepBedtime: '23:00',
-      sleepWake: '06:00',
-      sleepReminderEnabled: false,
-      appLockPin: '',
-      language: 'en',
-      lastReminderSlots: {}
+      defaultCountdownSec: 120
     }
   };
-}
-
-export function getAllChaptersForState(st) {
-  const base = getStarterChaptersForExam(st.profile?.examId || 'jee-main', st.profile?.subjects || []);
-  const custom = Array.isArray(st.customChapters) ? st.customChapters : [];
-  return [...base, ...custom];
 }
 
 function openDB() {
@@ -110,19 +73,14 @@ function openDB() {
   });
 }
 
-export function mergeWithDefaults(val = {}) {
+export function mergeWithDefaults(val) {
   const base = createFreshState();
   return {
     ...base,
     ...val,
     profile: { ...base.profile, ...(val.profile || {}) },
-    ownedItems: {
-      accents: val.ownedItems?.accents || base.ownedItems.accents,
-      banners: val.ownedItems?.banners || base.ownedItems.banners,
-      badges: val.ownedItems?.badges || base.ownedItems.badges,
-      cards: val.ownedItems?.cards || base.ownedItems.cards
-    },
-    wellbeing: { ...base.wellbeing, ...(val.wellbeing || {}) },
+    chapterSteps: { ...base.chapterSteps, ...(val.chapterSteps || {}) },
+    store: { ...base.store, ...(val.store || {}) },
     streakMeta: { ...base.streakMeta, ...(val.streakMeta || {}) },
     settings: { ...base.settings, ...(val.settings || {}) }
   };
@@ -157,19 +115,18 @@ export async function saveLocalState(state) {
       tx.onerror = () => reject(tx.error);
     });
   } catch {}
+  try { localStorage.setItem(STATE_KEY, JSON.stringify(state)); } catch {}
+}
+
+export function loadCloudConfig() {
+  const defaults = { supabaseUrl: 'https://gsrvnhfievcdrvccooqc.supabase.co', supabaseAnonKey: '' };
   try {
-    localStorage.setItem(STATE_KEY, JSON.stringify(state));
+    const raw = localStorage.getItem(CLOUD_CFG_KEY);
+    if (raw) return { ...defaults, ...JSON.parse(raw) };
   } catch {}
+  return defaults;
 }
 
-export function clearLocalState() {
-  try { localStorage.removeItem(STATE_KEY); } catch {}
-  try { indexedDB.deleteDatabase(DB_NAME); } catch {}
+export function saveCloudConfig(cfg) {
+  localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cfg));
 }
-
-export function restoreBackupJson(parsed, currentState) {
-  if (!parsed || typeof parsed !== 'object') return currentState;
-  return mergeWithDefaults(parsed);
-}
-
-export const migrateLegacyBackup = restoreBackupJson;

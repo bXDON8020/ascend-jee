@@ -1,154 +1,136 @@
-<!doctype html>
-<html lang="en" data-theme="dark" data-accent="emerald" data-font="normal">
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-accent="cyber">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b101b" />
-  <meta name="description" content="SOPAN — Multi-exam study and progress tracker." />
-  <title>SOPAN</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#06080f" />
+  <title>ASCEND — Study Performance Engine</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=6" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <link rel="icon" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
-<body data-wallpaper="engineer">
+<body>
   <div class="app-shell">
-    <!-- Desktop Sidebar -->
-    <aside class="sidebar" aria-label="Primary navigation">
-      <div class="brand">
-        <div class="brand-logo" aria-hidden="true">S</div>
-        <div>
-          <h1>SOPAN</h1>
-          <small>Exam Tracker</small>
+    <!-- Left Navigation Rail -->
+    <aside class="sidebar">
+      <div class="profile-corner" id="sidebarProfileBtn" title="Edit Profile">
+        <div class="avatar-ring" id="hudAvatar">BD</div>
+        <div class="profile-meta">
+          <div class="profile-name" id="hudName">Aspirant</div>
+          <div class="profile-exam" id="hudExam">JEE Main 2027</div>
         </div>
       </div>
 
-      <div class="nav-section-label">Study Core</div>
-      <nav class="nav-list" id="desktopNav">
-        <button class="nav-btn active" data-view="dashboard">🏠 Dashboard</button>
-        <button class="nav-btn" data-view="chapters">🗺️ Chapter Map</button>
-        <button class="nav-btn" data-view="lecture">🎬 Lecture</button>
-        <button class="nav-btn" data-view="arena">⚔️ PYQ & Boss Arena</button>
-        <button class="nav-btn" data-view="study">📘 Chapter Study</button>
-        <button class="nav-btn" data-view="revision">🔁 Revision Arena</button>
-        <button class="nav-btn" data-view="mocks">📝 Mock Tests</button>
-
-        <div class="nav-section-label">Community & Profile</div>
-        <button class="nav-btn" data-view="community">💬 Feed & 1v1 Battle</button>
-        <button class="nav-btn" data-view="leaderboard">🏆 Leagues & Ranks</button>
-        <button class="nav-btn" data-view="profile">🪙 Profile & Coin Store</button>
-        <button class="nav-btn" data-view="stats">📊 Stats & Wellbeing</button>
-        <button class="nav-btn" data-view="settings">⚙️ Settings</button>
+      <nav class="nav-list">
+        <button class="nav-btn active" data-view="workspace"><span>⚡</span> Active Chapter</button>
+        <button class="nav-btn" data-view="chapters"><span>🗺️</span> Chapter Map</button>
+        <button class="nav-btn" data-view="timer"><span>⏱️</span> Focus Timer</button>
+        <button class="nav-btn" data-view="leagues"><span>🏆</span> Leagues</button>
+        <button class="nav-btn" data-view="mocks"><span>📝</span> Mock Tests</button>
+        <button class="nav-btn" data-view="store"><span>🛍️</span> Store</button>
+        <button class="nav-btn" data-view="stats"><span>📊</span> Overall Stats</button>
       </nav>
 
       <div class="sidebar-footer">
-        <div class="sync-pill" id="openAccountBtn" title="Google Account & Auto Cloud Sync">
-          <span class="row" style="gap:7px">
-            <span class="sync-dot" id="syncDot"></span>
-            <span id="syncLabel">Local Mode</span>
-          </span>
-          <span class="muted">☁️</span>
-        </div>
+        <button class="sync-pill" id="openCloudModalBtn" type="button">
+          <span class="row" style="gap:7px"><span class="sync-dot" id="syncDot"></span><span id="syncLabel">Saved locally</span></span>
+          <span>☁️</span>
+        </button>
         <div class="row" style="gap:6px">
-          <button class="btn btn-secondary btn-sm" style="flex:1" id="themeToggleBtn">☀️ Light</button>
-          <button class="btn btn-secondary btn-sm" style="flex:1" id="installPwaBtn" hidden>📲 Install</button>
+          <button class="btn btn-secondary btn-sm" id="toggleSoundBtn" style="flex:1">🔊 Sound</button>
+          <button class="btn btn-secondary btn-sm" id="installPwaBtn" hidden style="flex:1">📲 Install</button>
         </div>
       </div>
     </aside>
 
-    <!-- Main Content Area -->
+    <!-- Main Stage -->
     <main class="main-content">
-      <header class="topbar">
-        <div class="active-chapter-bar" id="activeChapterBar"></div>
-        <div class="row">
-          <span class="badge time" id="topCoinsBadge">🪙 50</span>
-          <button class="btn btn-secondary btn-sm" id="topAccountBtn">Sign In</button>
-          <span class="badge must" id="topCampaignBadge">Target</span>
+      <!-- Persistent Game-Grade Global HUD (Visible across ALL tabs) -->
+      <header class="global-hud">
+        <div class="hud-left">
+          <button class="hud-chapter-pill" id="hudChapterBtn" title="Switch Chapter">
+            <span class="pulse-dot"></span>
+            <span id="hudActiveChapter">Units and Measurements</span>
+            <span class="hud-subj-tag" id="hudActiveSubject">PHY</span>
+          </button>
+        </div>
+
+        <div class="hud-stats-line">
+          <button class="hud-stat" id="hudStreakBtn" title="3-Day Streak Cycle & Shields">
+            <span class="hud-ico">🔥</span>
+            <span class="hud-val" id="hudStreakVal">0d</span>
+          </button>
+          <button class="hud-stat gold" id="hudCoinsBtn" title="Open Store">
+            <span class="hud-ico">🪙</span>
+            <span class="hud-val" id="hudCoinsVal">0</span>
+          </button>
+          <button class="hud-stat cyan" id="hudXpBtn" title="Open Leagues & Rank">
+            <span class="hud-ico">⚡</span>
+            <span class="hud-val" id="hudXpVal">1000 Elo</span>
+          </button>
+          <button class="hud-stat subtle" id="topCloudBtn" title="Cloud Sync">☁️</button>
         </div>
       </header>
 
-      <div id="viewContainer" class="view-fade"></div>
+      <!-- Ghost Pacer Tension Bar -->
+      <div class="ghost-pacer-bar" id="ghostPacerBar"></div>
+
+      <!-- Dynamic View Container -->
+      <div id="viewContainer"></div>
     </main>
   </div>
 
   <!-- Mobile Bottom Navigation -->
-  <nav class="mobile-nav" aria-label="Mobile navigation">
-    <button data-view="dashboard" class="active"><span>🏠</span><span>Home</span></button>
+  <nav class="mobile-nav">
+    <button class="active" data-view="workspace"><span>⚡</span><span>Active</span></button>
     <button data-view="chapters"><span>🗺️</span><span>Map</span></button>
-    <button data-view="arena"><span>⚔️</span><span>Arena</span></button>
-    <button data-view="community"><span>💬</span><span>Feed</span></button>
+    <button data-view="timer"><span>⏱️</span><span>Timer</span></button>
+    <button data-view="leagues"><span>🏆</span><span>Leagues</span></button>
     <button id="mobileMoreBtn"><span>☰</span><span>More</span></button>
   </nav>
 
   <div class="mobile-more-sheet" id="mobileMoreSheet" hidden>
-    <button class="btn btn-secondary" data-view="lecture">🎬 Lecture</button>
-    <button class="btn btn-secondary" data-view="study">📘 Chapter Study</button>
-    <button class="btn btn-secondary" data-view="revision">🔁 Revision</button>
-    <button class="btn btn-secondary" data-view="mocks">📝 Mock Tests</button>
-    <button class="btn btn-secondary" data-view="leaderboard">🏆 Leaderboard</button>
-    <button class="btn btn-secondary" data-view="profile">🪙 Profile & Store</button>
-    <button class="btn btn-secondary" data-view="stats">📊 Stats & Wellbeing</button>
-    <button class="btn btn-secondary" data-view="settings">⚙️ Settings</button>
+    <button class="btn btn-secondary btn-sm" data-view="mocks">📝 Mock Tests</button>
+    <button class="btn btn-secondary btn-sm" data-view="store">🛍️ Store</button>
+    <button class="btn btn-secondary btn-sm" data-view="stats">📊 Overall Stats</button>
+    <button class="btn btn-secondary btn-sm" id="mobileCloudBtn">☁️ Cloud Sync</button>
+    <button class="btn btn-secondary btn-sm" id="mobileProfileBtn">👤 Profile</button>
   </div>
 
-  <!-- Minimized Floating Timer Pill -->
-  <div class="minimized-timer-pill" id="minTimerPill" hidden>
-    <span id="minTimerText" style="font-weight:800;font-variant-numeric:tabular-nums">00:00</span>
-    <span class="badge must">Expand ↗</span>
+  <!-- Cloud Sync Modal -->
+  <div class="modal-backdrop" id="cloudModal" hidden>
+    <div class="modal-card">
+      <div class="panel-header">
+        <h3>☁️ Cloud Sync & Account</h3>
+        <button class="btn btn-secondary btn-sm" id="closeCloudModalBtn">✕</button>
+      </div>
+      <div id="cloudModalBody"></div>
+    </div>
   </div>
 
-  <!-- Overlays -->
-  <div class="fullscreen-overlay" id="onboardingOverlay" hidden></div>
-  <div class="fullscreen-overlay" id="breathingOverlay" hidden></div>
-  <div class="fullscreen-overlay" id="commitmentOverlay" hidden></div>
-  <div class="fullscreen-overlay" id="pinLockOverlay" hidden></div>
-
-  <!-- Generic Modal -->
-  <div class="modal-backdrop" id="appModal" hidden>
-    <div class="modal-card" id="appModalCard"></div>
+  <!-- Conflict Modal -->
+  <div class="modal-backdrop" id="conflictModal" hidden>
+    <div class="modal-card">
+      <h3>Sync Conflict Detected</h3>
+      <p class="small muted">Choose which copy of your progress to keep:</p>
+      <div id="conflictDetails" class="stat-card mb-2"></div>
+      <div class="row">
+        <button class="btn" id="keepCloudBtn" style="flex:1">Use Cloud Copy</button>
+        <button class="btn btn-secondary" id="keepLocalBtn" style="flex:1">Keep This Device</button>
+      </div>
+    </div>
   </div>
 
-  <!-- Toast -->
+  <!-- Profile / Onboarding Modal -->
+  <div class="modal-backdrop" id="profileModal" hidden>
+    <div class="modal-card" id="profileModalBody"></div>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
 
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
-      });
-    }
-    window.__SOPAN_BOOTED = false;
-    window.__SOPAN_RESET_CACHE = async function () {
-      try {
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          for (const r of regs) await r.unregister();
-        }
-        if ('caches' in window) {
-          const keys = await caches.keys();
-          for (const k of keys) await caches.delete(k);
-        }
-      } catch (e) {}
-      location.reload();
-    };
-    window.addEventListener('error', function (ev) {
-      if (!window.__SOPAN_BOOTED) {
-        const vc = document.getElementById('viewContainer');
-        if (vc && !vc.innerHTML.trim()) {
-          vc.innerHTML = '<section class="panel"><h2>Update Required</h2><p class="small muted">' + (ev.message || 'Old cached file detected.') + '</p><button class="btn mt-1" onclick="window.__SOPAN_RESET_CACHE()">Clear Cache & Reload</button></section>';
-        }
-      }
-    });
-    setTimeout(function () {
-      if (!window.__SOPAN_BOOTED) {
-        const vc = document.getElementById('viewContainer');
-        if (vc && !vc.innerHTML.trim()) {
-          vc.innerHTML = '<section class="panel"><h2>Loading Interrupted</h2><p class="small muted">Your browser may still have an older cached version saved. Tap below to refresh cleanly.</p><button class="btn mt-1" onclick="window.__SOPAN_RESET_CACHE()">Clear Cache & Reload</button></section>';
-        }
-      }
-    }, 3500);
-  </script>
-  <script type="module" src="./app.js?v=6"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

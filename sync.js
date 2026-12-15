@@ -88,9 +88,24 @@ export class CloudSyncManager {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
       });
 
+      // Surface any OAuth error returned in query or hash
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+      const oauthErr = searchParams.get('error_description') || hashParams.get('error_description') || searchParams.get('error') || hashParams.get('error');
+      if (oauthErr) {
+        try { window.history.replaceState({}, document.title, window.location.origin + window.location.pathname); } catch {}
+        throw new Error(`Google Sign-In failed: ${oauthErr}`);
+      }
+
       const { data, error } = await this.client.auth.getSession();
       if (error) throw error;
       this.user = data?.session?.user || null;
+
+      // Clean OAuth code/token from URL bar once Supabase has consumed it
+      if (searchParams.has('code') || hashParams.has('access_token')) {
+        try { window.history.replaceState({}, document.title, window.location.origin + window.location.pathname); } catch {}
+      }
+
       this.onAuthChange?.(this.user);
 
       const { data: listener } = this.client.auth.onAuthStateChange(async (_event, session) => {

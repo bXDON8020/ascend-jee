@@ -1,6 +1,6 @@
 // SOPAN v10 Persistent Local Store (IndexedDB + localStorage with Legacy Migration & Custom Exam Pattern)
 
-import { getStarterChaptersForExam, buildDefaultExamPattern } from './data.js?v=10';
+import { getStarterChaptersForExam, buildDefaultExamPattern } from './data.js?v=11';
 
 const DB_NAME = 'sopan_study_db';
 const DB_VERSION = 1;

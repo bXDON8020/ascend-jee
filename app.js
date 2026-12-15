@@ -4,13 +4,13 @@ import {
   PIPELINE_STEPS, SUBJECT_ORDERS, MISTAKE_REASONS, MARKING_SCHEMES,
   LEAGUES, STORE_CATEGORIES, STORE_ITEMS,
   getExamById, buildDefaultExamPattern, getRotationQueueForChapters, generateAiPacers
-} from './data.js?v=10';
+} from './data.js?v=11';
 import {
   createFreshState, mergeWithDefaults, loadLocalState, saveLocalState,
   clearLocalState, getChaptersForState
-} from './storage.js?v=10';
-import { CloudSyncManager } from './sync.js?v=10';
-import { configureAudio, playSound, celebrate } from './audio.js?v=10';
+} from './storage.js?v=11';
+import { CloudSyncManager } from './sync.js?v=11';
+import { configureAudio, playSound, celebrate } from './audio.js?v=11';
 
 let state = createFreshState();
 let currentView = 'workspace';
@@ -65,19 +65,41 @@ let momentumBanner = null;
 
 const SILHOUETTE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 19.5c1.5-3.4 4.1-5 7-5s5.5 1.6 7 5"/></svg>`;
 
+let onboardingAdvanceFn = null;
+
+function handlePostAuthOnboarding() {
+  const ov = document.getElementById('onboardingOverlay');
+  if (!ov || ov.hidden) return;
+  if (state.profile?.onboarded) {
+    ov.hidden = true;
+    onboardingAdvanceFn = null;
+    renderAll();
+    return;
+  }
+  if (syncManager.user) {
+    // Pre-fill name from Google account if user hasn't typed one yet
+    const gName = syncManager.user.user_metadata?.full_name || syncManager.user.user_metadata?.name || '';
+    if (!state.profile.name && gName) state.profile.name = gName;
+    if (typeof onboardingAdvanceFn === 'function') onboardingAdvanceFn(1);
+  }
+}
+
 const syncManager = new CloudSyncManager({
-  onStatusChange: () => {
+  onStatusChange: (status, msg) => {
     updateAuthVisibility();
+    if (status === 'failed' && msg && msg.startsWith('Google Sign-In failed')) showToast(msg);
     if (currentView === 'settings') renderSettings(document.getElementById('viewContainer'));
   },
   onAuthChange: () => {
     updateAuthVisibility();
+    handlePostAuthOnboarding();
     if (currentView === 'settings') renderSettings(document.getElementById('viewContainer'));
   },
   onRemoteState: async (remote, isLive = false) => {
     state = mergeWithDefaults(remote);
     syncAudioConfig();
     await saveLocalState(state);
+    handlePostAuthOnboarding();
     renderAll();
     if (isLive) showToast('Synced latest update from cloud.');
   }
@@ -2200,7 +2222,7 @@ function renderSettings(el) {
 
   el.innerHTML = `
     <div class="panel">
-      <div class="panel-header"><h2>Settings & Preferences</h2><span class="badge green-soft">SOPAN v10</span></div>
+      <div class="panel-header"><h2>Settings & Preferences</h2><span class="badge green-soft">SOPAN v10.1</span></div>
 
       <div class="grid-2 mb-2">
         <div class="stat-card">
@@ -2616,8 +2638,13 @@ function openProfileEditor() {
 // ================= FIRST-TIME 3-STEP ONBOARDING (Sign In -> Profile Setup -> Starting Chapter Picker) =================
 function openOnboarding() {
   const ov = document.getElementById('onboardingOverlay');
+  if (state.profile.onboarded) { ov.hidden = true; return; }
   ov.hidden = false;
   let step = syncManager.user ? 1 : 0;
+  if (syncManager.user && !state.profile.name) {
+    const gName = syncManager.user.user_metadata?.full_name || syncManager.user.user_metadata?.name || '';
+    if (gName) state.profile.name = gName;
+  }
   let draftExamId = state.profile.examId || 'jee-main';
   let draftStage = state.profile.stageLabel || 'Dropper';
   let draftAttempt = state.profile.attemptLabel || 'Jan 2027';
@@ -2638,9 +2665,17 @@ function openOnboarding() {
           <button type="button" class="btn btn-secondary" id="obGuestBtn" style="width:100%">Continue as Guest (Local Device)</button>
         </div>
       `;
-      ov.querySelector('#obGoogleBtn').onclick = async () => {
-        try { await syncManager.signInWithGoogle(); }
-        catch (e) { showToast(e.message); }
+      ov.querySelector('#obGoogleBtn').onclick = async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Redirecting to Google...';
+        try {
+          await syncManager.signInWithGoogle();
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = 'Sign in by Google';
+          showToast(err.message);
+        }
       };
       ov.querySelector('#obGuestBtn').onclick = () => { playSound('click'); step = 1; draw(); };
     } else if (step === 1) {
@@ -2772,10 +2807,17 @@ function openOnboarding() {
         state.activeStep = 0;
         state.chapterStartedAt[draftStartChId] = new Date().toISOString();
         ov.hidden = true;
+        onboardingAdvanceFn = null;
         playSound('triumph');
         commitState();
         setView('workspace');
       };
+    }
+  };
+  onboardingAdvanceFn = (targetStep) => {
+    if (step < targetStep) {
+      step = targetStep;
+      draw();
     }
   };
   draw();
@@ -2839,7 +2881,31 @@ async function init() {
     currentView = valid.includes(reqView) ? reqView : 'workspace';
 
     renderAll();
-    if (!state.profile.onboarded && !state.profile.name) openOnboarding();
+
+    // If returning from Google OAuth, show clean loading card instead of flashing Sign-In again
+    const isOAuthReturn = window.location.search.includes('code=') || window.location.hash.includes('access_token=');
+    const ov = document.getElementById('onboardingOverlay');
+    if (isOAuthReturn && ov) {
+      ov.hidden = false;
+      ov.innerHTML = `<div class="overlay-card" style="text-align:center"><span class="badge green">GOOGLE SIGN-IN</span><h2 style="margin:12px 0 6px">Completing Sign-In...</h2><p class="small muted">Restoring your SOPAN profile and synced progress.</p></div>`;
+    }
+
+    // Initialize auth & cloud sync BEFORE checking onboarding so returning Google users never loop back to Sign In
+    await Promise.race([
+      syncManager.init(() => state, () => computeStreak()),
+      new Promise((resolve) => setTimeout(resolve, isOAuthReturn ? 8000 : 3500))
+    ]);
+
+    if (ov && isOAuthReturn && state.profile.onboarded) {
+      ov.hidden = true;
+    }
+
+    if (!state.profile.onboarded && !state.profile.name) {
+      openOnboarding();
+    } else if (ov && !ov.hidden && state.profile.onboarded) {
+      ov.hidden = true;
+    }
+    renderAll();
   } catch (err) {
     console.error('SOPAN boot error:', err);
     const vc = document.getElementById('viewContainer');
@@ -2851,8 +2917,6 @@ async function init() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && currentView === 'leagues') refreshOnlineLeaderboard();
   });
-
-  await syncManager.init(() => state, () => computeStreak());
 }
 
 init();

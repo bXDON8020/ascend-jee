@@ -1,29 +1,30 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#0284c7" />
   <meta name="description" content="SOPAN — Offline-first, cloud-synced study performance engine." />
   <title>SOPAN</title>
   <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=11" />
+  <link rel="stylesheet" href="./styles.css?v=12" />
 </head>
 <body>
   <div class="app-shell">
     <!-- Left Navigation Rail -->
     <aside class="sidebar" aria-label="Primary navigation">
-      <!-- Clean User Corner (Uploaded Photo or Minimal Silhouette + Name + Exam — NO SOPAN Logo) -->
-      <button type="button" class="profile-corner" id="sidebarProfileBtn" title="View Profile">
+      <!-- Clean User Corner (Uploaded/Google Photo or Minimal Silhouette + Name + Level + Exam) -->
+      <button type="button" class="profile-corner" id="sidebarProfileBtn" title="View Profile & Stats">
         <div class="avatar-ring frame-fr-1" id="hudAvatarWrap"></div>
         <div class="profile-meta">
           <div class="profile-name" id="hudName">Aspirant</div>
-          <div class="profile-exam" id="hudExam">JEE Main · Dropper</div>
+          <div class="profile-exam" id="hudExam">Lv. 1 · JEE Main</div>
         </div>
       </button>
 
@@ -49,7 +50,7 @@
 
     <!-- Main Stage -->
     <main class="main-content">
-      <!-- Persistent Global HUD (Visible across ALL tabs — No Overtake Bar here) -->
+      <!-- Persistent Global HUD -->
       <header class="global-hud">
         <div class="hud-left">
           <button type="button" class="hud-chapter-pill" id="hudChapterBtn" title="Switch Active Chapter">
@@ -60,16 +61,23 @@
         </div>
 
         <div class="hud-stats-line">
-          <button type="button" class="hud-stat" id="hudStreakBtn" title="Consistent Streak & Milestones">
-            <span class="hud-k">STRK</span><span id="hudStreakVal">0d</span>
+          <div class="streak-anchor">
+            <button type="button" class="hud-stat" id="hudStreakBtn" title="Click for Weekly Streak">
+              <span class="hud-k">STRK</span><span id="hudStreakVal">0d</span>
+            </button>
+            <!-- Weekly S M T W T F S Circle Popover (Gradual Smooth Opacity Fade) -->
+            <div class="streak-week-popover" id="streakWeekPopover" aria-hidden="true"></div>
+          </div>
+          <button type="button" class="hud-stat" id="hudLevelBtn" title="Player Level & Profile">
+            <span class="hud-k">LV</span><span id="hudLevelVal">1</span>
           </button>
           <button type="button" class="hud-stat" id="hudCoinsBtn" title="Open Store">
             <span class="hud-k">COINS</span><span id="hudCoinsVal">100</span>
           </button>
-          <button type="button" class="hud-stat green" id="hudXpBtn" title="Open Leagues">
+          <button type="button" class="hud-stat primary" id="hudXpBtn" title="Open Leagues">
             <span id="hudXpVal">500 Elo</span>
           </button>
-          <button type="button" class="hud-stat green" id="hudSignInBtn" title="Sign in by Google">Sign in</button>
+          <button type="button" class="hud-stat primary" id="hudSignInBtn" title="Sign in by Google">Sign in</button>
           <button type="button" class="hud-stat notif-btn" id="notifBellBtn" title="Notifications" aria-label="Notifications">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -105,18 +113,27 @@
     <button class="btn btn-secondary btn-sm" id="mobileProfileBtn">My Profile</button>
   </div>
 
+  <!-- Graceful In-App PWA Update Prompt -->
+  <div class="pwa-update-banner" id="pwaUpdateBanner" hidden>
+    <span class="small"><strong>Update Ready:</strong> A newer version of SOPAN is available.</span>
+    <div class="row" style="gap:6px">
+      <button type="button" class="btn btn-sm" id="pwaUpdateApplyBtn">Update Now</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="pwaUpdateDismissBtn">Later</button>
+    </div>
+  </div>
+
   <!-- First-Time Onboarding & Starting Chapter Picker Overlay -->
   <div class="fullscreen-overlay" id="onboardingOverlay" hidden></div>
 
-  <!-- League Promotion Celebration Overlay -->
+  <!-- League Promotion / Level Up Celebration Overlay -->
   <div class="fullscreen-overlay" id="promotionOverlay" hidden></div>
 
   <!-- 5-Minute Night Recall Overlay -->
   <div class="fullscreen-overlay" id="nightRecallOverlay" hidden></div>
 
-  <!-- Game-Lobby Profile Showcase / Edit Modal -->
+  <!-- Game-Lobby Profile Showcase (With User & AI Pacer Stats) / Edit Modal -->
   <div class="modal-backdrop" id="profileModal" hidden>
-    <div class="modal-card" id="profileModalBody" style="max-width:580px"></div>
+    <div class="modal-card" id="profileModalBody" style="max-width:600px"></div>
   </div>
 
   <!-- Notifications Drawer Modal -->
@@ -140,14 +157,11 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <!-- Blank-Screen Recovery Failsafe & Service Worker Registration -->
+  <!-- Graceful PWA Service Worker Update Handler & Blank-Screen Recovery Failsafe -->
   <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
-      });
-    }
+    window.__SOPAN_WAITING_SW = null;
     window.__SOPAN_BOOTED = false;
+
     window.__SOPAN_RESET_CACHE = async function () {
       try {
         if ('serviceWorker' in navigator) {
@@ -161,6 +175,37 @@
       } catch (e) {}
       location.reload();
     };
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).then(function (reg) {
+          function notifyUpdate(worker) {
+            if (!worker) return;
+            window.__SOPAN_WAITING_SW = worker;
+            var b = document.getElementById('pwaUpdateBanner');
+            if (b) b.hidden = false;
+          }
+          if (reg.waiting && navigator.serviceWorker.controller) notifyUpdate(reg.waiting);
+          reg.addEventListener('updatefound', function () {
+            var newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', function () {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                notifyUpdate(newWorker);
+              }
+            });
+          });
+        }).catch(function () {});
+
+        var refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (refreshing) return;
+          refreshing = true;
+          location.reload();
+        });
+      });
+    }
+
     window.addEventListener('error', function (ev) {
       if (!window.__SOPAN_BOOTED) {
         var vc = document.getElementById('viewContainer');
@@ -176,8 +221,8 @@
           vc.innerHTML = '<section class="panel"><h2>Reload Required</h2><p class="small muted">An older cached version may be stuck. Tap below for a clean refresh.</p><button class="btn mt-1" onclick="window.__SOPAN_RESET_CACHE()">Clear Cache & Reload</button></section>';
         }
       }
-    }, 4000);
+    }, 4500);
   </script>
-  <script type="module" src="./app.js?v=11"></script>
+  <script type="module" src="./app.js?v=12"></script>
 </body>
 </html>

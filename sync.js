@@ -1,4 +1,11 @@
-// SOPAN v10 Seamless Public Cloud Engine (Supabase JS v2 + Publishable Key)
+// SOPAN v12 Public Cloud Engine — 3-Way Offline Merge, Public Stats Sync, Cloud Undo, Server Validation & Edge Function Deletion
+
+import {
+  getLevelInfo
+} from './data.js?v=12';
+import {
+  threeWayMergeState, loadSyncBaseSnapshot, saveSyncBaseSnapshot, createFreshState
+} from './storage.js?v=12';
 
 const SUPABASE_URL = 'https://gsrvnhfievcdrvccooqc.supabase.co';
 const SUPABASE_PUBLIC_KEY = 'sb_publishable_Xyi8G9LZGKoIdYX0iC4log_C-jtrzV-';
@@ -8,27 +15,46 @@ function clone(value) {
   catch { return JSON.parse(JSON.stringify(value)); }
 }
 
-function totalStudySeconds(state = {}) {
-  const lectures = Object.values(state.lectures || {}).reduce((s, l) => s + Number(l?.watchedSec || 0), 0);
-  const practice = (state.exercises || []).reduce((s, ex) =>
-    s + (ex.questions || []).reduce((qs, q) => qs + Number(q?.solveSec || 0), 0), 0);
-  const mocks = (state.mockTests || []).reduce((s, m) => s + Number(m?.timeMin || 0) * 60, 0);
-  const focus = (state.focusSessions || []).reduce((s, f) => s + Number(f?.sec || 0), 0);
-  return Math.max(0, Math.round(lectures + practice + mocks + focus));
+export function computePublicStatsSummary(state = {}) {
+  const lecSec = Object.values(state.lectures || {}).reduce((s, l) => s + Number(l?.watchedSec || 0), 0);
+  const allQ = (state.exercises || []).flatMap((ex) => ex.questions || []);
+  const pracSec = allQ.reduce((s, q) => s + Number(q?.solveSec || 0), 0);
+  const correct = allQ.filter((q) => q.result === 'correct').length;
+  const wrong = allQ.filter((q) => q.result === 'incorrect').length;
+  const accuracy = (correct + wrong) ? Math.round((correct / (correct + wrong)) * 100) : 0;
+  const mockSec = (state.mockTests || []).reduce((s, m) => s + Number(m?.timeMin || 0) * 60, 0);
+  const focusSec = (state.focusSessions || []).reduce((s, f) => s + Number(f?.sec || 0), 0);
+  const bestMock = state.mockTests?.length ? Math.max(...state.mockTests.map((m) => Number(m.score || 0))) : null;
+  const chaptersDone = Object.values(state.chapterSteps || {}).filter((s) => s?.completed).length;
+  const revisionsDone = Object.values(state.revisions || {}).reduce((s, r) => s + (r?.history?.length || 0), 0);
+
+  return {
+    totalSec: Math.max(0, Math.round(lecSec + pracSec + mockSec + focusSec)),
+    lecSec: Math.round(lecSec),
+    pracSec: Math.round(pracSec),
+    mockSec: Math.round(mockSec),
+    focusSec: Math.round(focusSec),
+    totalQ: allQ.length,
+    accuracy,
+    mocksCount: (state.mockTests || []).length,
+    bestMock,
+    chaptersDone,
+    revisionsDone
+  };
 }
 
 function rankForXp(xp = 0) {
   const tiers = [
-    [10000, 'Legend 3'],       [9800, 'Legend 2'],       [9600, 'Legend 1'],
-    [9400,  'Grandmaster 3'],  [9050, 'Grandmaster 2'],  [8700, 'Grandmaster 1'],
-    [8300,  'Elite Master 3'], [7900, 'Elite Master 2'], [7500, 'Elite Master 1'],
-    [7100,  'Master 3'],       [6700, 'Master 2'],       [6300, 'Master 1'],
-    [5900,  'Diamond 3'],      [5500, 'Diamond 2'],      [5100, 'Diamond 1'],
-    [4700,  'Platinum 3'],     [4300, 'Platinum 2'],     [3900, 'Platinum 1'],
-    [3500,  'Gold 3'],         [3150, 'Gold 2'],         [2800, 'Gold 1'],
-    [2450,  'Silver 3'],       [2100, 'Silver 2'],       [1750, 'Silver 1'],
-    [1400,  'Bronze 3'],       [1100, 'Bronze 2'],       [800,  'Bronze 1'],
-    [500,   'Iron 3'],         [250,  'Iron 2'],         [0,    'Iron 1']
+    [15000, 'Legend 3'],       [14750, 'Legend 2'],       [14500, 'Legend 1'],
+    [14150, 'Grandmaster 3'],  [13750, 'Grandmaster 2'],  [13300, 'Grandmaster 1'],
+    [12800, 'Elite Master 3'], [12250, 'Elite Master 2'], [11700, 'Elite Master 1'],
+    [11100, 'Master 3'],       [10450, 'Master 2'],       [9800,  'Master 1'],
+    [9150,  'Diamond 3'],      [8500,  'Diamond 2'],      [7850,  'Diamond 1'],
+    [7200,  'Platinum 3'],     [6550,  'Platinum 2'],     [5900,  'Platinum 1'],
+    [5300,  'Gold 3'],         [4700,  'Gold 2'],         [4100,  'Gold 1'],
+    [3550,  'Silver 3'],       [3000,  'Silver 2'],       [2500,  'Silver 1'],
+    [2000,  'Bronze 3'],       [1550,  'Bronze 2'],       [1100,  'Bronze 1'],
+    [700,   'Iron 3'],         [350,   'Iron 2'],         [0,     'Iron 1']
   ];
   return tiers.find(([min]) => Number(xp) >= min)?.[1] || 'Iron 1';
 }
@@ -61,9 +87,12 @@ export class CloudSyncManager {
     this.user = null;
     this.channel = null;
     this.authSub = null;
-    this.status = 'local';
+    this.status = 'local'; // 'local' | 'pending' | 'synced' | 'failed'
     this.lastError = '';
     this.pushTimer = null;
+    this.pollTimer = null;
+    this.isPushing = false;
+    this.lastSyncMs = 0;
     this.getStateFn = null;
     this.getStreakFn = null;
   }
@@ -88,7 +117,6 @@ export class CloudSyncManager {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
       });
 
-      // Surface any OAuth error returned in query or hash
       const searchParams = new URLSearchParams(window.location.search);
       const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
       const oauthErr = searchParams.get('error_description') || hashParams.get('error_description') || searchParams.get('error') || hashParams.get('error');
@@ -101,21 +129,25 @@ export class CloudSyncManager {
       if (error) throw error;
       this.user = data?.session?.user || null;
 
-      // Clean OAuth code/token from URL bar once Supabase has consumed it
       if (searchParams.has('code') || hashParams.has('access_token')) {
         try { window.history.replaceState({}, document.title, window.location.origin + window.location.pathname); } catch {}
       }
 
       this.onAuthChange?.(this.user);
 
-      const { data: listener } = this.client.auth.onAuthStateChange(async (_event, session) => {
+      const { data: listener } = this.client.auth.onAuthStateChange(async (event, session) => {
+        const prevUid = this.user?.id || null;
         this.user = session?.user || null;
         this.onAuthChange?.(this.user);
         if (this.user) {
-          await this.autoSync(this.getStateFn?.());
+          if (event === 'SIGNED_IN' || this.user.id !== prevUid) {
+            await this.autoSync(this.getStateFn?.());
+          }
           this.subscribeRealtime();
+          this.startPeriodicSync();
         } else {
           this.unsubscribeRealtime();
+          this.stopPeriodicSync();
           this.setStatus('local', 'Signed out — progress saved locally');
         }
       });
@@ -124,6 +156,7 @@ export class CloudSyncManager {
       if (this.user) {
         await this.autoSync(this.getStateFn?.());
         this.subscribeRealtime();
+        this.startPeriodicSync();
       } else {
         this.setStatus('local', 'Local mode');
       }
@@ -133,10 +166,23 @@ export class CloudSyncManager {
     }
   }
 
+  startPeriodicSync() {
+    this.stopPeriodicSync();
+    // Silent background reconciliation every 25s when tab is active so phone <-> laptop stay fresh even if Realtime socket slept
+    this.pollTimer = setInterval(() => {
+      if (!document.hidden && navigator.onLine && this.user && !this.isPushing) {
+        this.autoSync(this.getStateFn?.(), true);
+      }
+    }, 25000);
+  }
+
+  stopPeriodicSync() {
+    clearInterval(this.pollTimer);
+    this.pollTimer = null;
+  }
+
   async signInWithGoogle() {
-    if (!this.client) {
-      await this.init(this.getStateFn, this.getStreakFn);
-    }
+    if (!this.client) await this.init(this.getStateFn, this.getStreakFn);
     if (!this.client) throw new Error('Connect to the internet to sign in with Google.');
     const redirectTo = window.location.origin + window.location.pathname;
     const { error } = await this.client.auth.signInWithOAuth({
@@ -149,6 +195,7 @@ export class CloudSyncManager {
   async signOut() {
     if (!this.client) return;
     this.unsubscribeRealtime();
+    this.stopPeriodicSync();
     await this.client.auth.signOut();
     this.user = null;
     this.onAuthChange?.(null);
@@ -167,11 +214,28 @@ export class CloudSyncManager {
     const snapshot = clone(state);
     this.setStatus('pending', 'Syncing...');
     clearTimeout(this.pushTimer);
-    this.pushTimer = setTimeout(() => this.pushState(snapshot), 750);
+    this.pushTimer = setTimeout(() => this.pushState(snapshot), 600);
+  }
+
+  // Optional server-side reward validation RPC (silently records event ledger on Supabase)
+  async reportRewardEvent(eventId, eventType, eloDelta, coinDelta, levelXpDelta) {
+    if (!this.client || !this.user || !navigator.onLine) return;
+    try {
+      await this.client.rpc('award_study_event', {
+        p_event_id: String(eventId || `ev-${Date.now()}`).slice(0, 120),
+        p_event_type: String(eventType || 'study').slice(0, 60),
+        p_elo_delta: Math.round(Number(eloDelta) || 0),
+        p_coin_delta: Math.round(Number(coinDelta) || 0),
+        p_level_xp_delta: Math.round(Number(levelXpDelta) || 0)
+      });
+    } catch {
+      // Safe no-op if SQL v12 RPC has not been applied yet
+    }
   }
 
   async pushState(state) {
-    if (!this.client || !this.user || !navigator.onLine) return;
+    if (!this.client || !this.user || !navigator.onLine) return false;
+    this.isPushing = true;
     try {
       const snapshot = clone(state);
       const now = snapshot.updatedAt || new Date().toISOString();
@@ -183,6 +247,9 @@ export class CloudSyncManager {
 
       const prof = snapshot.profile || {};
       const streak = typeof this.getStreakFn === 'function' ? Number(this.getStreakFn() || 0) : 0;
+      const lvlInfo = getLevelInfo(snapshot.playerXp || 0);
+      const statsSummary = computePublicStatsSummary(snapshot);
+
       const payload = {
         user_id: this.user.id,
         nickname: prof.name || 'Aspirant',
@@ -193,11 +260,14 @@ export class CloudSyncManager {
         state: prof.state || 'All India',
         district: prof.district || 'General',
         xp: Number(snapshot.xp || 500),
+        level: lvlInfo.level,
+        player_xp: lvlInfo.playerXp,
         coins: Number(snapshot.coins || 0),
         streak,
-        study_seconds: totalStudySeconds(snapshot),
+        study_seconds: statsSummary.totalSec,
         rank_name: rankForXp(snapshot.xp || 500),
         active_banner: snapshot.store?.equippedBanner || 'bn-1',
+        stats_summary: statsSummary,
         updated_at: now
       };
 
@@ -205,14 +275,24 @@ export class CloudSyncManager {
         .from('sopan_profiles')
         .upsert(payload, { onConflict: 'user_id' });
 
-      if (profErr && String(profErr.message || '').includes('study_seconds')) {
-        delete payload.study_seconds;
-        const retry = await this.client.from('sopan_profiles').upsert(payload, { onConflict: 'user_id' });
+      // Backward compatibility if v12 optional columns haven't been added yet
+      if (profErr && /column|stats_summary|player_xp|level|study_seconds/i.test(String(profErr.message || ''))) {
+        const legacyPayload = {
+          user_id: payload.user_id, nickname: payload.nickname, avatar: '',
+          avatar_photo: payload.avatar_photo, exam_id: payload.exam_id, exam_name: payload.exam_name,
+          state: payload.state, district: payload.district, xp: payload.xp, coins: payload.coins,
+          streak: payload.streak, rank_name: payload.rank_name, active_banner: payload.active_banner,
+          updated_at: payload.updated_at
+        };
+        const retry = await this.client.from('sopan_profiles').upsert(legacyPayload, { onConflict: 'user_id' });
         profErr = retry.error;
       }
       if (profErr) throw profErr;
 
+      await saveSyncBaseSnapshot(snapshot);
+      this.lastSyncMs = Date.now();
       this.setStatus('synced', 'Synced');
+      return true;
     } catch (err) {
       const msg = String(err?.message || 'Sync error');
       if (msg.toLowerCase().includes('permission denied')) {
@@ -220,12 +300,16 @@ export class CloudSyncManager {
       } else {
         this.setStatus('failed', msg);
       }
+      return false;
+    } finally {
+      this.isPushing = false;
     }
   }
 
-  async autoSync(localState) {
+  // True 3-Way Offline Conflict Merge (never discards phone or laptop sessions!)
+  async autoSync(localState, silent = false) {
     if (!this.client || !this.user || !navigator.onLine || !localState) return;
-    this.setStatus('pending', 'Syncing...');
+    if (!silent) this.setStatus('pending', 'Syncing...');
     try {
       const { data, error } = await this.client
         .from('sopan_progress')
@@ -238,17 +322,31 @@ export class CloudSyncManager {
         await this.pushState(localState);
         return;
       }
+
       const remote = data.data;
       const localTs = new Date(localState.updatedAt || 0).getTime();
       const remoteTs = new Date(data.updated_at || remote.updatedAt || 0).getTime();
-      const localXp = Number(localState.xp || 0);
-      const remoteXp = Number(remote.xp || 0);
 
-      if (remoteXp > localXp || (remoteTs > localTs && remote.profile?.onboarded)) {
-        this.onRemoteState?.(remote, false);
-        this.setStatus('synced', 'Loaded latest from cloud');
+      if (silent && Math.abs(remoteTs - localTs) < 1500) {
+        this.setStatus('synced', 'Synced');
+        return;
+      }
+
+      const base = await loadSyncBaseSnapshot();
+      const merged = threeWayMergeState(base, localState, remote);
+
+      const changedLocally = JSON.stringify(merged) !== JSON.stringify(localState);
+      const changedRemotely = JSON.stringify(merged) !== JSON.stringify(remote);
+
+      if (changedLocally) {
+        await this.onRemoteState?.(merged, !silent && remoteTs > localTs);
+      }
+      if (changedRemotely || !base) {
+        await this.pushState(merged);
       } else {
-        await this.pushState(localState);
+        await saveSyncBaseSnapshot(merged);
+        this.lastSyncMs = Date.now();
+        this.setStatus('synced', 'Synced');
       }
     } catch (err) {
       const msg = String(err?.message || 'Sync failed');
@@ -260,16 +358,73 @@ export class CloudSyncManager {
     }
   }
 
+  // Cloud Reset (saves undo_data snapshot first so Undo Cloud Data always works!)
+  async resetCloudData(currentState) {
+    if (!this.client || !this.user || !navigator.onLine) {
+      throw new Error('Sign in and connect to the internet to reset cloud data.');
+    }
+    const { data: existing } = await this.client
+      .from('sopan_progress')
+      .select('data')
+      .eq('user_id', this.user.id)
+      .maybeSingle();
+
+    const undoBackup = existing?.data && Object.keys(existing.data).length ? existing.data : clone(currentState);
+    const fresh = createFreshState();
+    fresh.profile.name = currentState.profile?.name || '';
+    fresh.profile.avatarPhoto = currentState.profile?.avatarPhoto || '';
+    fresh.profile.onboarded = Boolean(currentState.profile?.onboarded);
+
+    const now = new Date().toISOString();
+    let { error } = await this.client
+      .from('sopan_progress')
+      .upsert({ user_id: this.user.id, data: fresh, undo_data: undoBackup, updated_at: now }, { onConflict: 'user_id' });
+
+    if (error && String(error.message || '').includes('undo_data')) {
+      const retry = await this.client
+        .from('sopan_progress')
+        .upsert({ user_id: this.user.id, data: fresh, updated_at: now }, { onConflict: 'user_id' });
+      error = retry.error;
+    }
+    if (error) throw error;
+    await this.pushState(fresh);
+    return fresh;
+  }
+
+  // Undo Cloud Data (restores previous cloud snapshot from undo_data)
+  async undoCloudData() {
+    if (!this.client || !this.user || !navigator.onLine) {
+      throw new Error('Sign in and connect to the internet to undo cloud data.');
+    }
+    const { data, error } = await this.client
+      .from('sopan_progress')
+      .select('undo_data')
+      .eq('user_id', this.user.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data?.undo_data || !Object.keys(data.undo_data).length) {
+      throw new Error('No cloud undo snapshot found.');
+    }
+    const restored = clone(data.undo_data);
+    restored.updatedAt = new Date().toISOString();
+    await this.pushState(restored);
+    return restored;
+  }
+
   subscribeRealtime() {
     if (!this.client || !this.user || this.channel) return;
     this.channel = this.client
       .channel(`sopan-sync-${this.user.id}`)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'sopan_progress', filter: `user_id=eq.${this.user.id}`
-      }, (payload) => {
+      }, async (payload) => {
+        if (this.isPushing) return;
         const remote = payload.new?.data;
         if (remote?.updatedAt) {
-          this.onRemoteState?.(remote, true);
+          const base = await loadSyncBaseSnapshot();
+          const merged = threeWayMergeState(base, this.getStateFn?.(), remote);
+          await saveSyncBaseSnapshot(merged);
+          await this.onRemoteState?.(merged, true);
           this.setStatus('synced', 'Synced');
         }
       })
@@ -288,7 +443,7 @@ export class CloudSyncManager {
     try {
       let res = await this.client
         .from('sopan_profiles')
-        .select('user_id, nickname, avatar_photo, exam_name, state, district, xp, streak, rank_name, active_banner, study_seconds')
+        .select('user_id, nickname, avatar_photo, exam_name, state, district, xp, level, player_xp, streak, rank_name, active_banner, study_seconds, stats_summary')
         .order('xp', { ascending: false })
         .limit(500);
       if (res.error) {
@@ -321,11 +476,33 @@ export class CloudSyncManager {
     return true;
   }
 
+  // Uses Authenticated Supabase Edge Function ('delete-account') to permanently delete Auth user + DB rows,
+  // with safe DB-row cleanup fallback if the Edge Function has not been deployed yet.
   async deleteAccountData() {
-    if (!this.client || !this.user) return;
-    const uid = this.user.id;
-    await this.client.from('sopan_progress').delete().eq('user_id', uid);
-    await this.client.from('sopan_profiles').delete().eq('user_id', uid);
+    if (!this.client || !this.user) return { authDeleted: false };
+    let authDeleted = false;
+    try {
+      const { data: sessData } = await this.client.auth.getSession();
+      const token = sessData?.session?.access_token;
+      if (token) {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/delete-account`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`,
+            'apikey': SUPABASE_PUBLIC_KEY
+          }
+        });
+        if (res.ok) authDeleted = true;
+      }
+    } catch {}
+
+    if (!authDeleted) {
+      const uid = this.user.id;
+      try { await this.client.from('sopan_progress').delete().eq('user_id', uid); } catch {}
+      try { await this.client.from('sopan_profiles').delete().eq('user_id', uid); } catch {}
+    }
     await this.signOut();
+    return { authDeleted };
   }
 }

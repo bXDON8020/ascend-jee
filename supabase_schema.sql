@@ -1,7 +1,7 @@
--- SOPAN v10 Public Multi-Exam Platform Schema (Supabase PostgreSQL + RLS + Grants + Realtime)
--- Run this once in Supabase Dashboard -> SQL Editor -> New Query -> Run
+-- SOPAN v12 Public Multi-Exam Platform Schema (Supabase PostgreSQL + RLS + Grants + Realtime + Server Validation)
+-- 100% additive and safe to run on existing databases — preserves ALL user data.
 
--- 1. Public Student Profiles & Leaderboard Stats
+-- 1. Public Student Profiles, Levels & Public Statistics Summary
 create table if not exists public.sopan_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   nickname text not null default 'Aspirant',
@@ -12,16 +12,21 @@ create table if not exists public.sopan_profiles (
   state text not null default 'All India',
   district text not null default 'General',
   xp integer not null default 500,
+  level integer not null default 1,
+  player_xp integer not null default 0,
   coins integer not null default 100,
   streak integer not null default 0,
   study_seconds integer not null default 0,
-  rank_name text not null default 'Iron III',
+  rank_name text not null default 'Iron 3',
   active_banner text not null default 'bn-1',
+  stats_summary jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
 
-alter table public.sopan_profiles
-  add column if not exists study_seconds integer not null default 0;
+alter table public.sopan_profiles add column if not exists study_seconds integer not null default 0;
+alter table public.sopan_profiles add column if not exists level integer not null default 1;
+alter table public.sopan_profiles add column if not exists player_xp integer not null default 0;
+alter table public.sopan_profiles add column if not exists stats_summary jsonb not null default '{}'::jsonb;
 
 alter table public.sopan_profiles enable row level security;
 
@@ -41,12 +46,15 @@ drop policy if exists "Users delete own profile" on public.sopan_profiles;
 create policy "Users delete own profile"
 on public.sopan_profiles for delete using (auth.uid() = user_id);
 
--- 2. Private Cloud Progress Sync
+-- 2. Private Cloud Progress Sync + Cloud Undo Snapshot
 create table if not exists public.sopan_progress (
   user_id uuid primary key references auth.users(id) on delete cascade,
   data jsonb not null default '{}'::jsonb,
+  undo_data jsonb default null,
   updated_at timestamptz not null default now()
 );
+
+alter table public.sopan_progress add column if not exists undo_data jsonb default null;
 
 alter table public.sopan_progress enable row level security;
 
@@ -66,7 +74,75 @@ drop policy if exists "Users delete own progress" on public.sopan_progress;
 create policy "Users delete own progress"
 on public.sopan_progress for delete using (auth.uid() = user_id);
 
--- 3. User Feedback, Bug Reports & Contact Messages
+-- 3. Server-Validated Reward Ledger (Anti-cheat / Server-side Elo, Coins & Level XP Audit)
+create table if not exists public.sopan_reward_ledger (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  event_id text not null,
+  event_type text not null,
+  elo_delta integer not null default 0,
+  coin_delta integer not null default 0,
+  level_xp_delta integer not null default 0,
+  created_at timestamptz not null default now(),
+  unique (user_id, event_id)
+);
+
+alter table public.sopan_reward_ledger enable row level security;
+
+drop policy if exists "Users read own reward ledger" on public.sopan_reward_ledger;
+create policy "Users read own reward ledger"
+on public.sopan_reward_ledger for select using (auth.uid() = user_id);
+
+-- Server-validated RPC to prevent arbitrary Elo/Coin spoofing
+create or replace function public.award_study_event(
+  p_event_id text,
+  p_event_type text,
+  p_elo_delta integer,
+  p_coin_delta integer,
+  p_level_xp_delta integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_elo integer;
+  v_coins integer;
+  v_pxp integer;
+  v_lvl integer;
+  v_safe_elo integer := greatest(-100, least(250, coalesce(p_elo_delta, 0)));
+  v_safe_coins integer := greatest(-5000, least(1000, coalesce(p_coin_delta, 0)));
+  v_safe_pxp integer := greatest(0, least(500, coalesce(p_level_xp_delta, 0)));
+begin
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  insert into public.sopan_reward_ledger(user_id, event_id, event_type, elo_delta, coin_delta, level_xp_delta)
+  values (v_uid, p_event_id, p_event_type, v_safe_elo, v_safe_coins, v_safe_pxp)
+  on conflict (user_id, event_id) do nothing;
+
+  if not found then
+    return jsonb_build_object('duplicate', true);
+  end if;
+
+  update public.sopan_profiles
+  set
+    xp = greatest(100, xp + v_safe_elo),
+    coins = greatest(0, coins + v_safe_coins),
+    player_xp = greatest(0, player_xp + v_safe_pxp),
+    level = greatest(1, floor(sqrt(greatest(0, player_xp + v_safe_pxp) / 45.0))::integer + 1),
+    updated_at = now()
+  where user_id = v_uid
+  returning xp, coins, player_xp, level into v_elo, v_coins, v_pxp, v_lvl;
+
+  return jsonb_build_object('duplicate', false, 'elo', v_elo, 'coins', v_coins, 'player_xp', v_pxp, 'level', v_lvl);
+end;
+$$;
+
+-- 4. User Feedback, Bug Reports & Contact Messages
 create table if not exists public.sopan_feedback (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id) on delete set null,
@@ -83,11 +159,13 @@ drop policy if exists "Anyone can submit feedback" on public.sopan_feedback;
 create policy "Anyone can submit feedback"
 on public.sopan_feedback for insert with check (true);
 
--- Explicit Data API grants (fixes "permission denied for table sopan_progress")
+-- Explicit Data API grants
 grant usage on schema public to anon, authenticated;
 grant select on public.sopan_profiles to anon, authenticated;
 grant insert, update, delete on public.sopan_profiles to authenticated;
 grant select, insert, update, delete on public.sopan_progress to authenticated;
+grant select on public.sopan_reward_ledger to authenticated;
+grant execute on function public.award_study_event(text, text, integer, integer, integer) to authenticated;
 grant insert on public.sopan_feedback to anon, authenticated;
 
 -- Enable Realtime on Progress & Profiles

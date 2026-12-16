@@ -1,16 +1,19 @@
 import {
   CAMPAIGN_START, JEE_PACE_SEC_PER_Q, EXAM_CATALOG, INDIAN_STATES, MASTER_SUBJECTS,
-  STAGE_PRESETS, ATTEMPT_PRESETS, STREAK_MILESTONES,
-  PIPELINE_STEPS, SUBJECT_ORDERS, MISTAKE_REASONS, MARKING_SCHEMES,
+  STAGE_PRESETS, ATTEMPT_PRESETS, DAILY_LOGIN_REWARDS, STREAK_MILESTONES,
+  PIPELINE_STEPS, SUBJECT_ORDERS, MISTAKE_REASONS,
   LEAGUES, STORE_CATEGORIES, STORE_ITEMS,
-  getExamById, buildDefaultExamPattern, getRotationQueueForChapters, generateAiPacers
-} from './data.js?v=11';
+  getExamById, getLevelInfo, computeRetrievability, computeFsrsSchedule,
+  buildDefaultExamPattern, getRotationQueueForChapters, generateAiPacers
+} from './data.js?v=12';
 import {
   createFreshState, mergeWithDefaults, loadLocalState, saveLocalState,
+  saveLocalUndoSnapshot, loadLocalUndoSnapshot,
+  saveFocusRuntime, loadFocusRuntime,
   clearLocalState, getChaptersForState
-} from './storage.js?v=11';
-import { CloudSyncManager } from './sync.js?v=11';
-import { configureAudio, playSound, celebrate } from './audio.js?v=11';
+} from './storage.js?v=12';
+import { CloudSyncManager, computePublicStatsSummary } from './sync.js?v=12';
+import { configureAudio, playSound, celebrate } from './audio.js?v=12';
 
 let state = createFreshState();
 let currentView = 'workspace';
@@ -28,18 +31,27 @@ let mockTimerInterval = null;
 let mockRemainingSec = 0;
 let mockPaused = false;
 
-// Lecture Watch Pulse / Study Mirror state
+// Lecture Watch Pulse / Study Mirror state (Timestamp-based for background/sleep accuracy)
 let ytPlayer = null;
 let watchPulseInterval = null;
 let watchPulseRunning = false;
+let watchPulseLastTickMs = 0;
 let watchPulseAccumSec = 0;
+let watchSessionSec = 0;
 
-// Standalone Focus Timer state
+// Standalone Focus Timer state (Wall-clock Epoch persisted so Screen-Off never stops it!)
 let focusInterval = null;
 let focusRunning = false;
-let focusElapsedSec = 0;
+let focusBaseSec = 0;
+let focusRunStartMs = 0;
+let focusAwardedBlocks = 0;
 let focusLabel = 'Deep Focus Session';
-let focusAccumSec = 0;
+let wakeLockSentinel = null;
+
+// Streak Popover Fade Timer
+let streakFadeTimer = null;
+let streakHideTimer = null;
+let streakPopoverOpen = false;
 
 // Leaderboard UI state
 let lbMetric = 'elo';        // 'elo' | 'hours'
@@ -62,12 +74,33 @@ let nightFlipped = false;
 
 // Banners
 let momentumBanner = null;
+let onboardingAdvanceFn = null;
 
 const SILHOUETTE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 19.5c1.5-3.4 4.1-5 7-5s5.5 1.6 7 5"/></svg>`;
 
-let onboardingAdvanceFn = null;
+function extractGoogleIdentity(user) {
+  if (!user) return { name: '', photo: '' };
+  const meta = user.user_metadata || {};
+  let name = meta.full_name || meta.name || '';
+  if (!name && user.email) {
+    name = user.email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+  const photo = meta.avatar_url || meta.picture || '';
+  return { name: String(name || '').trim(), photo: String(photo || '').trim() };
+}
+
+function applyGoogleIdentityIfMissing() {
+  if (!syncManager.user) return false;
+  const { name, photo } = extractGoogleIdentity(syncManager.user);
+  let changed = false;
+  if (!state.profile.name && name) { state.profile.name = name; changed = true; }
+  if (!state.profile.avatarPhoto && photo) { state.profile.avatarPhoto = photo; changed = true; }
+  return changed;
+}
 
 function handlePostAuthOnboarding() {
+  const changed = applyGoogleIdentityIfMissing();
+  if (changed) saveLocalState(state);
   const ov = document.getElementById('onboardingOverlay');
   if (!ov || ov.hidden) return;
   if (state.profile?.onboarded) {
@@ -76,11 +109,8 @@ function handlePostAuthOnboarding() {
     renderAll();
     return;
   }
-  if (syncManager.user) {
-    // Pre-fill name from Google account if user hasn't typed one yet
-    const gName = syncManager.user.user_metadata?.full_name || syncManager.user.user_metadata?.name || '';
-    if (!state.profile.name && gName) state.profile.name = gName;
-    if (typeof onboardingAdvanceFn === 'function') onboardingAdvanceFn(1);
+  if (syncManager.user && typeof onboardingAdvanceFn === 'function') {
+    onboardingAdvanceFn(1);
   }
 }
 
@@ -93,15 +123,18 @@ const syncManager = new CloudSyncManager({
   onAuthChange: () => {
     updateAuthVisibility();
     handlePostAuthOnboarding();
+    renderGlobalHud();
     if (currentView === 'settings') renderSettings(document.getElementById('viewContainer'));
   },
   onRemoteState: async (remote, isLive = false) => {
     state = mergeWithDefaults(remote);
+    applyGoogleIdentityIfMissing();
+    applyTheme();
     syncAudioConfig();
     await saveLocalState(state);
     handlePostAuthOnboarding();
     renderAll();
-    if (isLive) showToast('Synced latest update from cloud.');
+    if (isLive) showToast('Synced latest update across devices.');
   }
 });
 
@@ -136,16 +169,23 @@ function showToast(msg) {
   t._tid = setTimeout(() => { t.hidden = true; }, 3200);
 }
 
+function applyTheme() {
+  const mode = state.settings?.theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', mode);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', mode === 'dark' ? '#07111e' : '#0284c7');
+}
+
 function syncAudioConfig() {
   configureAudio({
     enabled: state.settings?.soundEnabled !== false,
-    pack: state.store?.equippedSound || 'Classic Chime'
+    pack: state.store?.equippedSound || 'Crystal Glass'
   });
 }
 
 function renderAvatarInner(photo) {
-  if (photo && typeof photo === 'string' && photo.startsWith('data:image/')) {
-    return `<img src="${photo}" alt="Profile photo" />`;
+  if (photo && typeof photo === 'string' && (photo.startsWith('data:image/') || photo.startsWith('https://'))) {
+    return `<img src="${esc(photo)}" alt="Profile photo" referrerpolicy="no-referrer" onerror="this.remove()" />`;
   }
   return SILHOUETTE_SVG;
 }
@@ -153,26 +193,16 @@ function renderAvatarInner(photo) {
 function getCrestItem(id) {
   return STORE_ITEMS.find((x) => x.cat === 'Crests' && x.id === id) || STORE_ITEMS[0];
 }
-
-function getChapters() {
-  return getChaptersForState(state);
-}
-function getActiveSyllabusChapters() {
-  return getChapters().filter((c) => c.priority !== 'JEE Main Deleted');
-}
-function getChapter(id) {
-  const list = getChapters();
-  return list.find((c) => c.id === id) || list[0];
-}
+function getChapters() { return getChaptersForState(state); }
+function getActiveSyllabusChapters() { return getChapters().filter((c) => c.priority !== 'JEE Main Deleted'); }
+function getChapter(id) { const list = getChapters(); return list.find((c) => c.id === id) || list[0]; }
 function getChapterStepState(chId) {
   if (!state.chapterSteps[chId]) {
-    state.chapterSteps[chId] = { steps: [false, false, false, false, false, false, false], completed: false };
+    state.chapterSteps[chId] = { steps: [false, false, false, false, false, false, false], completed: false, updatedAt: new Date().toISOString() };
   }
   return state.chapterSteps[chId];
 }
-function getExam() {
-  return getExamById(state.profile?.examId || 'jee-main');
-}
+function getExam() { return getExamById(state.profile?.examId || 'jee-main'); }
 function getActivePattern() {
   const ex = getExam();
   const subjects = state.profile?.subjects?.length ? state.profile.subjects : ex.subjects;
@@ -196,6 +226,7 @@ function getCountdownInfo() {
   const pyqBufferDays = Math.max(0, Math.round((examEnd - prepEnd) / 86400000));
   return { examDays, examStr, prepDays, prepStr, pyqBufferDays };
 }
+
 function getLeagueInfo(elo) {
   let idx = 0;
   for (let i = 0; i < LEAGUES.length; i++) if (elo >= LEAGUES[i].minElo) idx = i;
@@ -204,11 +235,12 @@ function getLeagueInfo(elo) {
   const pct = Math.min(100, Math.round(((elo - cur.minElo) / Math.max(1, next.minElo - cur.minElo)) * 100));
   return { ...cur, idx, next, pct, needed: Math.max(0, next.minElo - elo) };
 }
+
 function getPaceBadge(avgSec) {
   const target = getExam().paceSec || JEE_PACE_SEC_PER_Q;
   if (!avgSec || avgSec <= 0) return { label: 'No pace data', cls: '' };
-  if (avgSec <= target * 0.85) return { label: `Fast (${fmtTime(avgSec)}/Q)`, cls: 'green-soft' };
-  if (avgSec <= target) return { label: `On Pace (${fmtTime(avgSec)}/Q)`, cls: 'green-soft' };
+  if (avgSec <= target * 0.85) return { label: `Fast (${fmtTime(avgSec)}/Q)`, cls: 'sky-soft' };
+  if (avgSec <= target) return { label: `On Pace (${fmtTime(avgSec)}/Q)`, cls: 'sky-soft' };
   return { label: `Slow (${fmtTime(avgSec)}/Q vs ${fmtTime(target)})`, cls: 'bleed' };
 }
 
@@ -218,33 +250,32 @@ function pushNotification(title, body) {
   if (state.notifications.length > 40) state.notifications = state.notifications.slice(0, 40);
 }
 
-function showPromotionOverlay(newLeague, elo) {
+function showCelebrationOverlay({ badge, title, sub, desc, svg }) {
   const ov = document.getElementById('promotionOverlay');
   if (!ov) return;
   playSound('levelup');
   ov.hidden = false;
   ov.innerHTML = `
-    <div class="overlay-card" style="text-align:center;border-color:var(--green)">
-      <span class="badge green">LEAGUE PROMOTION</span>
-      <div class="mt-2" style="display:flex;justify-content:center">
-        <div class="league-crest-svg xl">${newLeague.svg}</div>
-      </div>
-      <h2 style="font-size:26px;margin:14px 0 4px">${esc(newLeague.name)}</h2>
-      <div class="mono" style="color:var(--green);font-size:18px;font-weight:800">${elo} Elo · ${esc(newLeague.tier)}</div>
-      <p class="small muted mt-1">Promoted through consistent study performance.</p>
+    <div class="overlay-card" style="text-align:center;border-color:var(--sky)">
+      <span class="badge sky">${esc(badge)}</span>
+      ${svg ? `<div class="mt-2" style="display:flex;justify-content:center"><div class="league-crest-svg xl">${svg}</div></div>` : ''}
+      <h2 style="font-size:26px;margin:14px 0 4px">${esc(title)}</h2>
+      <div class="mono" style="color:var(--sky);font-size:17px;font-weight:800">${esc(sub)}</div>
+      <p class="small muted mt-1">${esc(desc)}</p>
       <button type="button" class="btn btn-lg mt-2" id="closePromoBtn" style="width:100%">Continue</button>
     </div>
   `;
   ov.querySelector('#closePromoBtn').onclick = () => { playSound('click'); ov.hidden = true; };
 }
 
-// Balanced, realistic Elo & Coin economy (no rapid 1-chapter league jumps)
-function awardPerformance(eloDelta, coinAmt, reason = '', anchorEl = null, big = false, uniqueId = null, applyBoosters = false) {
-  if (uniqueId && state.awardedXpIds[uniqueId]) return false;
+// Unified Performance Award: Competitive Elo + Coins + RPG Player Level XP + Server Audit
+function awardPerformance(eloDelta, coinAmt, reason = '', anchorEl = null, big = false, uniqueId = null, applyBoosters = false, levelXpOverride = null) {
+  if (uniqueId && state.awardedXpIds[uniqueId]) return null;
   if (uniqueId) state.awardedXpIds[uniqueId] = new Date().toISOString();
 
   let finalElo = eloDelta;
   let finalCoins = coinAmt;
+  let finalLvlXp = levelXpOverride !== null ? levelXpOverride : Math.max(0, Math.round(Math.max(0, eloDelta) * 2 + Math.max(0, coinAmt) * 0.8));
   const tags = [];
 
   if (applyBoosters && finalElo > 0 && state.activeBoosters?.elo15x) {
@@ -257,31 +288,60 @@ function awardPerformance(eloDelta, coinAmt, reason = '', anchorEl = null, big =
     state.activeBoosters.coin2x = false;
     tags.push('2x Coins');
   }
+  if (applyBoosters && finalLvlXp > 0 && state.activeBoosters?.lvlXp2x) {
+    finalLvlXp *= 2;
+    state.activeBoosters.lvlXp2x = false;
+    tags.push('2x Lvl XP');
+  }
 
   const prevLeague = getLeagueInfo(state.xp);
+  const prevLvl = getLevelInfo(state.playerXp).level;
+
   state.xp = Math.max(100, state.xp + finalElo);
   state.coins = Math.max(0, state.coins + finalCoins);
+  state.playerXp = Math.max(0, (state.playerXp || 0) + finalLvlXp);
+
   const newLeague = getLeagueInfo(state.xp);
+  const newLvl = getLevelInfo(state.playerXp).level;
 
   if (newLeague.idx > prevLeague.idx && finalElo > 0) {
-    pushNotification('League Promoted', `You climbed into ${newLeague.name} (${state.xp} Elo).`);
-    showPromotionOverlay(newLeague, state.xp);
+    pushNotification('League Promoted', `You climbed into ${newLeague.name} (${state.xp.toLocaleString()} Elo).`);
+    showCelebrationOverlay({
+      badge: 'LEAGUE PROMOTION',
+      title: newLeague.name,
+      sub: `${state.xp.toLocaleString()} Elo · ${newLeague.tier}`,
+      desc: 'Promoted through consistent study performance.',
+      svg: newLeague.svg
+    });
+  } else if (newLvl > prevLvl && finalLvlXp > 0) {
+    pushNotification(`Level ${newLvl} Reached!`, `Your SOPAN player level increased to Lv. ${newLvl}.`);
+    showCelebrationOverlay({
+      badge: 'LEVEL UP',
+      title: `Level ${newLvl}`,
+      sub: `${state.playerXp.toLocaleString()} Total XP`,
+      desc: 'Keep compounding daily lectures, questions, and revisions.',
+      svg: newLeague.svg
+    });
   }
+
+  // Record server-side validated reward event if online
+  syncManager.reportRewardEvent(uniqueId || uid('ev'), reason || 'study', finalElo, finalCoins, finalLvlXp);
 
   const parts = [];
   if (finalElo !== 0) parts.push(`${finalElo > 0 ? '+' : ''}${finalElo} Elo`);
   if (finalCoins > 0) parts.push(`+${finalCoins} Coins`);
+  if (finalLvlXp > 0) parts.push(`+${finalLvlXp} XP`);
   const suffix = tags.length ? ` [${tags.join(' + ')}]` : '';
   const label = parts.join(' · ') + suffix;
 
   celebrate(label, anchorEl, big, big ? 'triumph' : (finalCoins > 0 && finalElo === 0 ? 'coin' : 'tick'));
   if (reason && label) showToast(`${reason} (${label})`);
-  return true;
+  return { elo: finalElo, coins: finalCoins, levelXp: finalLvlXp };
 }
 
 function logActivity(type, title, chapterId = '') {
   state.activityLog.push({ id: uid('act'), type, title, chapterId, ts: new Date().toISOString() });
-  if (state.activityLog.length > 1200) state.activityLog = state.activityLog.slice(-1200);
+  if (state.activityLog.length > 1500) state.activityLog = state.activityLog.slice(-1500);
   checkStreakMilestones();
 }
 
@@ -294,7 +354,6 @@ function computeStreak() {
   return s;
 }
 
-// Consistent Streak Milestones (Zero Shields — Pure Consistency Rewards)
 function checkStreakMilestones() {
   const s = computeStreak();
   state.streakMeta = state.streakMeta || { claimedMilestones: [] };
@@ -316,25 +375,172 @@ function checkStreakMilestones() {
   }
 }
 
+// ===== INTERACTIVE WEEKLY STREAK POPOVER (S M T W T F S Circles + Smooth Gradual Fade) =====
+function showWeeklyStreakPopover() {
+  const pop = document.getElementById('streakWeekPopover');
+  if (!pop) return;
+  clearTimeout(streakFadeTimer);
+  clearTimeout(streakHideTimer);
+
+  const activeDays = new Set(state.activityLog.map((a) => todayKey(new Date(a.ts))));
+  const now = new Date();
+  const tk = todayKey(now);
+  const startOfWeek = new Date(now);
+  startOfWeek.setHours(0, 0, 0, 0);
+  startOfWeek.setDate(now.getDate() - now.getDay()); // Sunday = 0
+
+  const dayLetters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const streak = computeStreak();
+  let weekDone = 0;
+  const cells = dayLetters.map((ltr, i) => {
+    const d = new Date(startOfWeek);
+    d.setDate(startOfWeek.getDate() + i);
+    const dk = todayKey(d);
+    const studied = activeDays.has(dk);
+    if (studied) weekDone++;
+    const isToday = dk === tk;
+    const isPastMissed = !studied && dk < tk;
+    const cls = studied ? 'active' : isPastMissed ? 'missed' : '';
+    return `
+      <div class="week-circle" title="${dk}: ${studied ? 'Studied' : isPastMissed ? 'Missed' : 'Upcoming'}">
+        <span class="week-dot ${cls} ${isToday ? 'today' : ''}">${ltr}</span>
+      </div>
+    `;
+  }).join('');
+
+  pop.innerHTML = `
+    <div class="row space-between">
+      <strong class="small">${streak}d Current Streak</strong>
+      <span class="small mono" style="color:var(--sky)">${weekDone}/7 this week</span>
+    </div>
+    <div class="week-circles-row">${cells}</div>
+    <div class="small muted mt-1" style="font-size:11px">Blue = Studied · Red = Missed day</div>
+  `;
+
+  pop.classList.remove('fading');
+  pop.classList.add('visible');
+  pop.setAttribute('aria-hidden', 'false');
+  streakPopoverOpen = true;
+
+  // Gradually fade away with low-opacity transition after 4 seconds
+  streakFadeTimer = setTimeout(() => {
+    pop.classList.remove('visible');
+    pop.classList.add('fading');
+    streakHideTimer = setTimeout(() => {
+      pop.classList.remove('fading');
+      pop.setAttribute('aria-hidden', 'true');
+      streakPopoverOpen = false;
+    }, 1850);
+  }, 4000);
+}
+
+// ===== DAILY LOGIN REWARD =====
+function getDailyLoginState() {
+  const tk = todayKey();
+  const dl = state.dailyLogin || { lastClaimDate: '', dayCount: 0 };
+  const claimedToday = dl.lastClaimDate === tk;
+  const yest = addDaysKey(-1);
+  let nextDayIdx = 0;
+  if (claimedToday) {
+    nextDayIdx = ((Math.max(1, dl.dayCount) - 1) % 7);
+  } else if (dl.lastClaimDate === yest) {
+    nextDayIdx = (dl.dayCount % 7);
+  } else {
+    nextDayIdx = 0;
+  }
+  return { claimedToday, nextDayIdx, reward: DAILY_LOGIN_REWARDS[nextDayIdx] };
+}
+
+function claimDailyLoginReward(btnEl = null) {
+  const tk = todayKey();
+  const info = getDailyLoginState();
+  if (info.claimedToday) return;
+  const yest = addDaysKey(-1);
+  const prevCount = state.dailyLogin?.lastClaimDate === yest ? (state.dailyLogin.dayCount || 0) : 0;
+  state.dailyLogin = { lastClaimDate: tk, dayCount: prevCount + 1 };
+  const r = info.reward;
+  playSound('daily');
+  awardPerformance(r.elo, r.coins, `Daily Login ${r.label}`, btnEl, true, `daily-login-${tk}`, false, r.levelXp);
+  logActivity('daily', `Daily Login Reward — Day ${r.day}`);
+  commitState();
+}
+
+// ===== FOCUS TIMER SCREEN-OFF RESILIENT ENGINE =====
+function getFocusLiveSec() {
+  if (!focusRunning || !focusRunStartMs) return focusBaseSec;
+  return focusBaseSec + Math.max(0, Math.floor((Date.now() - focusRunStartMs) / 1000));
+}
+
+async function requestScreenWakeLock() {
+  try {
+    if ('wakeLock' in navigator && !wakeLockSentinel) {
+      wakeLockSentinel = await navigator.wakeLock.request('screen');
+      wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+    }
+  } catch {}
+}
+async function releaseScreenWakeLock() {
+  try {
+    if (wakeLockSentinel) { await wakeLockSentinel.release(); wakeLockSentinel = null; }
+  } catch {}
+}
+
+function syncFocusElapsedTicks() {
+  const liveSec = getFocusLiveSec();
+  const totalBlocks = Math.floor(liveSec / 300);
+  if (totalBlocks > focusAwardedBlocks) {
+    const newlyEarned = totalBlocks - focusAwardedBlocks;
+    focusAwardedBlocks = totalBlocks;
+    saveFocusRuntime({ running: focusRunning, baseSec: focusBaseSec, startMs: focusRunStartMs, awardedBlocks: focusAwardedBlocks, label: focusLabel });
+    awardPerformance(newlyEarned, newlyEarned * 2, `${newlyEarned * 5}m Deep Focus`, null, false, null, false, newlyEarned * 12);
+    saveLocalState(state);
+    renderGlobalHud();
+  }
+  const d = document.getElementById('focusTimerDisp');
+  if (d) d.textContent = fmtTime(liveSec);
+  const sb = document.getElementById('saveFocusBtn');
+  if (sb && liveSec >= 10) sb.disabled = false;
+}
+
+function restoreFocusTimerFromRuntime() {
+  const rt = loadFocusRuntime();
+  if (!rt) return;
+  focusBaseSec = Number(rt.baseSec || 0);
+  focusRunStartMs = Number(rt.startMs || 0);
+  focusAwardedBlocks = Number(rt.awardedBlocks || 0);
+  focusLabel = rt.label || 'Deep Focus Session';
+  if (rt.running && focusRunStartMs > 0) {
+    focusRunning = true;
+    clearInterval(focusInterval);
+    focusInterval = setInterval(syncFocusElapsedTicks, 1000);
+    syncFocusElapsedTicks();
+    requestScreenWakeLock();
+  }
+}
+
 function getStudyTimeBreakdown() {
   const lecSec = Object.values(state.lectures).reduce((s, l) => s + (l.watchedSec || 0), 0);
   const pracSec = state.exercises.reduce((s, e) => s + e.questions.reduce((qs, q) => qs + (q.solveSec || 0), 0), 0);
   const mockSec = state.mockTests.reduce((s, m) => s + ((m.timeMin || 0) * 60), 0);
-  const manualSec = (state.focusSessions || []).reduce((s, f) => s + (f.sec || 0), 0) + (focusRunning ? focusElapsedSec : 0);
+  const manualSec = (state.focusSessions || []).reduce((s, f) => s + (f.sec || 0), 0) + (focusRunning ? getFocusLiveSec() : 0);
   return { lecSec, pracSec, mockSec, manualSec, totalSec: lecSec + pracSec + mockSec + manualSec };
 }
 
-function calculateAutoRevisionDate(chId) {
-  const cd = getCountdownInfo();
+function getChapterAccuracyAndErrors(chId) {
   const qs = state.exercises.filter((e) => e.chapterId === chId).flatMap((e) => e.questions);
   const c = qs.filter((q) => q.result === 'correct').length;
   const inc = qs.filter((q) => q.result === 'incorrect').length;
-  const acc = (c + inc) ? Math.round((c / (c + inc)) * 100) : 70;
-  const openM = state.mistakes.filter((m) => m.chapterId === chId && m.status !== 'resolved').length;
-  let days = acc >= 85 && openM <= 1 ? 6 : acc >= 70 ? 4 : 2;
-  if (cd.prepDays <= 10) days = Math.min(days, 2);
-  else if (cd.prepDays <= 20) days = Math.min(days, 3);
-  return { dateKey: addDaysKey(days), days, acc, openM };
+  const accuracy = (c + inc) ? Math.round((c / (c + inc)) * 100) : 70;
+  const openErrors = state.mistakes.filter((m) => m.chapterId === chId && m.status !== 'resolved').length;
+  return { accuracy, openErrors };
+}
+
+function calculateFsrsRecommendation(chId, rating = 3) {
+  const cd = getCountdownInfo();
+  const { accuracy, openErrors } = getChapterAccuracyAndErrors(chId);
+  const existing = state.revisions[chId] || {};
+  const res = computeFsrsSchedule({ rev: existing, rating, accuracy, openErrors, prepDaysLeft: cd.prepDays });
+  return { ...res, dateKey: addDaysKey(res.days), accuracy, openErrors };
 }
 
 function getNextRotationChapter(excludeId = '') {
@@ -395,34 +601,57 @@ function getCombinedLeaderboard() {
   const myUserId = syncManager.user?.id;
   const realUsers = (onlineLeaderboard || [])
     .filter((p) => p.user_id && p.user_id !== myUserId)
-    .map((p) => ({
-      id: p.user_id,
-      name: p.nickname || 'Aspirant',
-      exam: p.exam_name || 'Other',
-      attemptLabel: '',
-      state: p.state || 'All India',
-      district: p.district || 'General',
-      elo: Number(p.xp || 500),
-      studySec: Number(p.study_seconds || 0),
-      streak: Number(p.streak || 0),
-      chaptersDone: null,
-      banner: /^bn-(10|[1-9])$/.test(p.active_banner || '') ? p.active_banner : 'bn-1',
-      frame: 'fr-1',
-      crest: 'cr-1',
-      title: p.rank_name || 'Initiate',
-      bio: '',
-      avatarPhoto: p.avatar_photo || '',
-      isMe: false,
-      isBot: false
-    }));
+    .map((p) => {
+      const pxp = Number(p.player_xp || 0);
+      const lvl = Number(p.level || getLevelInfo(pxp).level || 1);
+      const stats = p.stats_summary && typeof p.stats_summary === 'object' ? p.stats_summary : {};
+      return {
+        id: p.user_id,
+        name: p.nickname || 'Aspirant',
+        exam: p.exam_name || 'Other',
+        attemptLabel: '',
+        state: p.state || 'All India',
+        district: p.district || 'General',
+        elo: Number(p.xp || 500),
+        level: lvl,
+        playerXp: pxp,
+        studySec: Number(p.study_seconds || stats.totalSec || 0),
+        streak: Number(p.streak || 0),
+        chaptersDone: stats.chaptersDone ?? null,
+        banner: /^bn-(1[0-4]|[1-9])$/.test(p.active_banner || '') ? p.active_banner : 'bn-1',
+        frame: 'fr-1',
+        crest: 'cr-1',
+        title: p.rank_name || 'Initiate',
+        bio: '',
+        avatarPhoto: p.avatar_photo || '',
+        statsSummary: {
+          lecSec: stats.lecSec || 0,
+          pracSec: stats.pracSec || 0,
+          mockSec: stats.mockSec || 0,
+          focusSec: stats.focusSec || 0,
+          totalQ: stats.totalQ || 0,
+          accuracy: stats.accuracy || 0,
+          mocksCount: stats.mocksCount || 0,
+          bestMock: stats.bestMock ?? null,
+          revisionsDone: stats.revisionsDone || 0
+        },
+        isMe: false,
+        isBot: false
+      };
+    });
+
+  const myLvl = getLevelInfo(state.playerXp || 0);
+  const myStats = computePublicStatsSummary(state);
   const me = {
     id: 'me',
     name: state.profile.name || 'You',
     exam: userExam,
-    attemptLabel: [state.profile.attemptLabel, state.profile.stageLabel].filter(Boolean).join(' · '),
+    attemptLabel: [state.profile.stageLabel, state.profile.attemptLabel].filter(Boolean).join(' · '),
     state: state.profile.state || 'Tripura',
     district: state.profile.district || 'North Tripura',
     elo: state.xp,
+    level: myLvl.level,
+    playerXp: myLvl.playerXp,
     studySec: getStudyTimeBreakdown().totalSec,
     streak: computeStreak(),
     chaptersDone: getActiveSyllabusChapters().filter((c) => getChapterStepState(c.id).completed).length,
@@ -432,6 +661,7 @@ function getCombinedLeaderboard() {
     title: state.store?.equippedTitle || 'Initiate',
     bio: state.profile.bio || '',
     avatarPhoto: state.profile.avatarPhoto || '',
+    statsSummary: myStats,
     isMe: true,
     isBot: false
   };
@@ -450,7 +680,7 @@ function getCombinedLeaderboard() {
 
 function refreshOnlineLeaderboard() {
   if (!navigator.onLine || leaderboardFetchPending) return;
-  if (Date.now() - leaderboardFetchedAt < 45000) return;
+  if (Date.now() - leaderboardFetchedAt < 40000) return;
   leaderboardFetchPending = true;
   syncManager.fetchLeaderboard().then((rows) => {
     onlineLeaderboard = Array.isArray(rows) ? rows : [];
@@ -464,13 +694,14 @@ function refreshOnlineLeaderboard() {
 }
 
 async function commitState() {
+  applyTheme();
   syncAudioConfig();
   await saveLocalState(state);
   syncManager.schedulePush(state);
   renderGlobalHud();
 }
 
-// ================= GLOBAL HUD & SIDEBAR FOOTER =================
+// ================= GLOBAL HUD & SIDEBAR =================
 function updateAuthVisibility() {
   const signedIn = Boolean(syncManager.user);
   document.getElementById('sidebarSignInBtn').hidden = signedIn;
@@ -482,20 +713,21 @@ function updateAuthVisibility() {
 function renderGlobalHud() {
   const ch = getChapter(state.activeChapterId);
   const subjShort = (ch?.subject || 'GEN').slice(0, 4).toUpperCase();
+  const lvl = getLevelInfo(state.playerXp || 0);
 
   const avWrap = document.getElementById('hudAvatarWrap');
   avWrap.className = `avatar-ring frame-${state.store?.equippedFrame || 'fr-1'}`;
   avWrap.innerHTML = renderAvatarInner(state.profile.avatarPhoto);
 
   document.getElementById('hudName').textContent = state.profile.name || 'Aspirant';
-  const subParts = [state.profile.examName, state.profile.stageLabel || state.profile.attemptLabel].filter(Boolean);
-  document.getElementById('hudExam').textContent = subParts.join(' · ');
+  document.getElementById('hudExam').textContent = `Lv. ${lvl.level} · ${state.profile.examName}`;
 
   document.getElementById('hudActiveChapter').textContent = ch?.name || 'Select Chapter';
   document.getElementById('hudActiveSubject').textContent = subjShort;
   document.getElementById('hudStreakVal').textContent = `${computeStreak()}d`;
+  document.getElementById('hudLevelVal').textContent = `${lvl.level}`;
   document.getElementById('hudCoinsVal').textContent = state.coins;
-  document.getElementById('hudXpVal').textContent = `${state.xp} Elo`;
+  document.getElementById('hudXpVal').textContent = `${state.xp.toLocaleString()} Elo`;
 
   const unread = (state.notifications || []).filter((n) => !n.read).length;
   const badge = document.getElementById('notifBadge');
@@ -545,12 +777,13 @@ function renderView() {
 }
 
 function renderAll() {
+  applyTheme();
   updateAuthVisibility();
   renderGlobalHud();
   renderView();
 }
 
-// ================= 1. ACTIVE CHAPTER WORKSPACE (Default Entry — 7-Step Sequential Pipeline) =================
+// ================= 1. ACTIVE CHAPTER WORKSPACE (7-Step Pipeline + Auto YT Duration + Watch Undo + FSRS Step 7) =================
 function stopWatchPulse() {
   clearInterval(watchPulseInterval); watchPulseInterval = null; watchPulseRunning = false;
   if (ytPlayer?.destroy) { try { ytPlayer.destroy(); } catch {} }
@@ -589,6 +822,7 @@ function renderWorkspace(el) {
   const avgSec = allQ.length ? Math.round(allQ.reduce((s, q) => s + (q.solveSec || 0), 0) / allQ.length) : 0;
   const lec = state.lectures[ch.id] || { totalSec: 3600, watchedSec: 0, speed: 1.5, mode: 'auto', ytUrl: '', ytId: '', halfClaimed: false, fullClaimed: false };
   const openMistakes = state.mistakes.filter((m) => m.chapterId === ch.id && m.status !== 'resolved');
+  const chUndoStack = (state.lectureUndoLog || []).filter((u) => u.chapterId === ch.id);
 
   let mainHtml = '', rightStatsHtml = '';
 
@@ -596,8 +830,8 @@ function renderWorkspace(el) {
     mainHtml = `
       <div class="panel">
         <div class="panel-header">
-          <div><span class="badge green-soft">Step ${stepIdx + 1} of 7</span><h2 class="mt-1">${esc(stepDef.title)} — ${esc(ch.name)}</h2></div>
-          ${st.steps[stepIdx] ? '<span class="badge green">Done</span>' : ''}
+          <div><span class="badge sky-soft">Step ${stepIdx + 1} of 7</span><h2 class="mt-1">${esc(stepDef.title)} — ${esc(ch.name)}</h2></div>
+          ${st.steps[stepIdx] ? '<span class="badge sky">Done</span>' : ''}
         </div>
         <p class="muted">${esc(stepDef.desc)}</p>
         <div class="row mt-2">
@@ -609,7 +843,7 @@ function renderWorkspace(el) {
     rightStatsHtml = `
       <div class="stat-card mb-1"><div class="label">Pipeline Progress</div><div class="val">${st.steps.filter(Boolean).length} / 7</div></div>
       <div class="stat-card mb-1"><div class="label">Active Subject</div><div class="val" style="font-size:16px">${esc(ch.subject)}</div></div>
-      <div class="stat-card"><div class="label">Prep End Left</div><div class="val" style="color:var(--green)">${getCountdownInfo().prepDays}d</div></div>
+      <div class="stat-card"><div class="label">Prep End Left</div><div class="val" style="color:var(--sky)">${getCountdownInfo().prepDays}d</div></div>
     `;
   } else if (stepIdx === 2) {
     const lecPct = lec.totalSec > 0 ? Math.min(100, Math.round((lec.watchedSec / lec.totalSec) * 100)) : 0;
@@ -618,9 +852,9 @@ function renderWorkspace(el) {
     mainHtml = `
       <div class="panel">
         <div class="panel-header">
-          <div><span class="badge green-soft">Step 3 of 7 · Watch Pulse</span><h2 class="mt-1">Watch Lecture — ${esc(ch.name)}</h2></div>
+          <div><span class="badge sky-soft">Step 3 of 7 · Lecture Tracker</span><h2 class="mt-1">Watch Lecture — ${esc(ch.name)}</h2></div>
           <div class="row" style="gap:6px">
-            <button type="button" class="btn btn-sm ${lec.mode === 'auto' ? '' : 'btn-secondary'}" id="modeAutoBtn">YouTube</button>
+            <button type="button" class="btn btn-sm ${lec.mode === 'auto' ? '' : 'btn-secondary'}" id="modeAutoBtn">YouTube Auto</button>
             <button type="button" class="btn btn-sm ${lec.mode === 'mirror' ? '' : 'btn-secondary'}" id="modeMirrorBtn">Study Mirror</button>
             <button type="button" class="btn btn-sm ${lec.mode === 'manual' ? '' : 'btn-secondary'}" id="modeManualBtn">Manual</button>
           </div>
@@ -628,53 +862,61 @@ function renderWorkspace(el) {
 
         ${lec.mode === 'auto' ? `
           <div class="row mb-2">
-            <input type="text" id="lecYtUrl" placeholder="Paste YouTube lecture link..." value="${esc(lec.ytUrl || '')}" style="flex:1" />
+            <input type="text" id="lecYtUrl" placeholder="Paste YouTube lecture link (duration loads automatically)..." value="${esc(lec.ytUrl || '')}" style="flex:1" />
             <button type="button" class="btn btn-secondary" id="loadYtBtn">Load Video</button>
           </div>
           ${lec.ytId ? `<div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:10px;margin-bottom:14px;border:1px solid var(--border);background:#000"><div id="ytPlayerMount" style="position:absolute;top:0;left:0;width:100%;height:100%"></div></div>` : ''}
         ` : lec.mode === 'mirror' ? `
           <div class="stat-card mb-2">
-            <div class="small"><strong>Study Mirror Mode:</strong> Watching on PW, Unacademy, or offline? Pick your playback speed and start the pulse — every <strong>5 minutes</strong> earns <strong>+1 Elo & +2 Coins</strong>.</div>
+            <div class="small"><strong>Study Mirror Mode:</strong> Watching on PW, Unacademy, or offline? Set your speed and start the pulse — tracks live watched time even across short pauses (+1 Elo · +2 Coins per 5 min).</div>
           </div>
         ` : ''}
 
         <div class="grid-3 mb-2">
-          <label class="field">Lecture Length (min)<input type="number" id="lecDurMin" min="5" max="900" value="${Math.round((lec.totalSec || 3600) / 60)}" /></label>
+          <label class="field">Total Length (min — Auto on YT)<input type="number" id="lecDurMin" min="1" max="1200" value="${Math.max(1, Math.round((lec.totalSec || 3600) / 60))}" /></label>
           <label class="field">Playback Speed
             <select id="lecSpeed">${[1, 1.25, 1.5, 1.75, 2].map((sp) => `<option value="${sp}" ${(lec.speed || 1.5) === sp ? 'selected' : ''}>${sp}x</option>`).join('')}</select>
           </label>
           ${lec.mode !== 'manual' ? `
-            <div class="field">Watch Pulse<button type="button" class="btn ${watchPulseRunning ? 'btn-bleed' : ''}" id="togglePulseBtn">${watchPulseRunning ? 'Pause Pulse' : 'Start Pulse'}</button></div>
-          ` : `<div class="field">5m Segments<span class="badge green-soft mono" style="padding:9px 12px">${doneBlocks5m} / ${totalBlocks5m} (5m)</span></div>`}
+            <div class="field">Live Watch Pulse<button type="button" class="btn ${watchPulseRunning ? 'btn-bleed' : ''}" id="togglePulseBtn">${watchPulseRunning ? 'Pause Pulse' : 'Start Pulse'}</button></div>
+          ` : `<div class="field">5m Segments<span class="badge sky-soft mono" style="padding:9px 12px">${doneBlocks5m} / ${totalBlocks5m}</span></div>`}
         </div>
 
         <div class="progress-bar mb-1"><span id="lecProgFill" style="width:${lecPct}%"></span></div>
         <div class="row space-between small muted mb-2">
-          <span id="lecWatchLabel" class="mono">Watched: ${fmtTime(lec.watchedSec)} / ${fmtTime(lec.totalSec)} (${lecPct}%)</span>
-          <span>50%: ${lec.halfClaimed ? 'Done' : '+10 Elo'} · 100%: ${lec.fullClaimed ? 'Done' : '+20 Elo'}</span>
+          <span id="lecWatchLabel" class="mono">Total Watched: ${fmtTime(lec.watchedSec)} / ${fmtTime(lec.totalSec)} (${lecPct}%)</span>
+          <span id="lecSessionLabel" class="mono">Live Session: ${fmtTime(watchSessionSec)}</span>
         </div>
 
-        <!-- 5m / 10m Quick Watch Checkpoints (Always accessible for logging watched segments) -->
+        <!-- Manual Time Logging + Quick Checkpoints + Undo -->
         <div class="row mb-2" style="gap:7px">
-          <button type="button" class="btn btn-secondary btn-sm" id="add5mBtn">+5m Watched (+1 Elo · +2 Coins)</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="add10mBtn">+10m Watched (+2 Elo · +4 Coins)</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="add30mBtn">+30m Watched (+6 Elo)</button>
-          <button type="button" class="btn btn-sm" id="markFullLecBtn">Complete Full Lecture</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="add5mBtn">+5m (+1 Elo)</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="add10mBtn">+10m (+2 Elo)</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="add30mBtn">+30m (+6 Elo)</button>
+          <input type="number" id="customMinIn" min="1" max="600" placeholder="Custom min" style="width:110px;padding:6px 8px;font-size:12px" />
+          <button type="button" class="btn btn-secondary btn-sm" id="addCustomMinBtn">Log Min</button>
+          <button type="button" class="btn btn-sm" id="markFullLecBtn">Complete Full</button>
         </div>
 
-        <button type="button" class="btn" id="nextFromLecBtn" ${st.steps[2] ? '' : 'disabled'}>Proceed to Question Practice →</button>
+        <div class="row space-between">
+          <button type="button" class="btn" id="nextFromLecBtn" ${st.steps[2] ? '' : 'disabled'}>Proceed to Question Practice →</button>
+          <div class="row" style="gap:6px">
+            <button type="button" class="btn btn-secondary btn-sm" id="undoLecBtn" ${chUndoStack.length ? '' : 'disabled'}>↺ Undo Last Watch</button>
+            <button type="button" class="btn btn-bleed btn-sm" id="resetLecWatchBtn" ${lec.watchedSec > 0 ? '' : 'disabled'}>Reset Watched</button>
+          </div>
+        </div>
       </div>
     `;
     rightStatsHtml = `
-      <div class="stat-card mb-1"><div class="label">Lecture Progress</div><div class="val" style="color:var(--green)">${lecPct}%</div><div class="sub">${fmtTime(lec.watchedSec)} watched</div></div>
-      <div class="stat-card mb-1"><div class="label">5m Checkpoints</div><div class="val" style="font-size:16px">${doneBlocks5m} / ${totalBlocks5m}</div><div class="sub">+1 Elo · +2 Coins per 5m</div></div>
+      <div class="stat-card mb-1"><div class="label">Lecture Progress</div><div class="val" style="color:var(--sky)">${lecPct}%</div><div class="sub">${fmtTime(lec.watchedSec)} / ${fmtTime(lec.totalSec)}</div></div>
+      <div class="stat-card mb-1"><div class="label">Live Session Watched</div><div class="val" id="rightSessionVal" style="font-size:18px">${fmtTime(watchSessionSec)}</div><div class="sub">+1 Elo · +2 Coins per 5m</div></div>
       <div class="stat-card"><div class="label">Milestones</div><div class="small muted mt-1">50%: ${lec.halfClaimed ? 'Done' : '+10 Elo · +15 Coins'}<br>100%: ${lec.fullClaimed ? 'Done' : '+20 Elo · +30 Coins'}</div></div>
     `;
   } else if (stepIdx === 3) {
     mainHtml = `
       <div class="panel">
-        <div class="panel-header"><div><span class="badge green-soft">Step 4 of 7</span><h2 class="mt-1">Question Practice — ${esc(ch.name)}</h2></div></div>
-        <p class="muted small">Open Question Practice for <strong>${esc(ch.name)}</strong>. Your score determines Elo and Coins.</p>
+        <div class="panel-header"><div><span class="badge sky-soft">Step 4 of 7</span><h2 class="mt-1">Question Practice — ${esc(ch.name)}</h2></div></div>
+        <p class="muted small">Open Question Practice for <strong>${esc(ch.name)}</strong>. Your score determines Elo, Level XP, and Coins.</p>
         <div class="row mt-2">
           <button type="button" class="btn btn-lg" id="launchPracticeBtn">Open Question Practice →</button>
           ${allQ.length > 0 ? '<button type="button" class="btn btn-secondary" id="skipToAnalyseBtn">Go to Step 5: Analyse →</button>' : ''}
@@ -689,9 +931,9 @@ function renderWorkspace(el) {
     const pace = getPaceBadge(avgSec);
     mainHtml = `
       <div class="panel">
-        <div class="panel-header"><div><span class="badge green-soft">Step 5 of 7</span><h2 class="mt-1">Analyse Questions & Answers</h2></div><span class="badge ${pace.cls}">${pace.label}</span></div>
+        <div class="panel-header"><div><span class="badge sky-soft">Step 5 of 7</span><h2 class="mt-1">Analyse Questions & Answers</h2></div><span class="badge ${pace.cls}">${pace.label}</span></div>
         <div class="grid-3 mb-2">
-          <div class="stat-card"><div class="label">Accuracy</div><div class="val" style="color:var(--green)">${acc === null ? '—' : acc + '%'}</div></div>
+          <div class="stat-card"><div class="label">Accuracy</div><div class="val" style="color:var(--sky)">${acc === null ? '—' : acc + '%'}</div></div>
           <div class="stat-card"><div class="label">Negative Bleed</div><div class="val" style="color:var(--bleed-text)">-${iCount}</div></div>
           <div class="stat-card"><div class="label">Avg Speed</div><div class="val">${fmtTime(avgSec)}</div></div>
         </div>
@@ -700,12 +942,12 @@ function renderWorkspace(el) {
     `;
     rightStatsHtml = `
       <div class="stat-card mb-1"><div class="label">Practice Sessions</div><div class="val">${exs.length}</div></div>
-      <div class="stat-card"><div class="label">Open Errors</div><div class="val" style="color:${openMistakes.length ? 'var(--bleed-text)' : 'var(--green)'}">${openMistakes.length}</div></div>
+      <div class="stat-card"><div class="label">Open Errors</div><div class="val" style="color:${openMistakes.length ? 'var(--bleed-text)' : 'var(--sky)'}">${openMistakes.length}</div></div>
     `;
   } else if (stepIdx === 5) {
     mainHtml = `
       <div class="panel">
-        <div class="panel-header"><div><span class="badge green-soft">Step 6 of 7</span><h2 class="mt-1">Error Notebook Log — ${esc(ch.name)}</h2></div><span class="badge ${openMistakes.length ? 'bleed' : 'green-soft'}">${openMistakes.length} open</span></div>
+        <div class="panel-header"><div><span class="badge sky-soft">Step 6 of 7</span><h2 class="mt-1">Error Notebook Log — ${esc(ch.name)}</h2></div><span class="badge ${openMistakes.length ? 'bleed' : 'sky-soft'}">${openMistakes.length} open</span></div>
         ${openMistakes.length ? openMistakes.map((m) => `
           <div class="row space-between" style="padding:9px 12px;background:var(--panel-2);border:1px solid var(--border);border-radius:8px;margin-bottom:7px">
             <div class="small"><strong>Q${m.qNum}</strong> · ${fmtTime(m.solveSec)} ${m.reasons?.length ? '· ' + esc(m.reasons.join(', ')) : ''}</div>
@@ -717,25 +959,25 @@ function renderWorkspace(el) {
           <button type="button" class="btn btn-secondary" id="addManualErrBtn">+ Log</button>
         </div>
         <div class="row mt-2">
-          <button type="button" class="btn btn-lg" id="goStep7Btn">Continue to Revision Date →</button>
+          <button type="button" class="btn btn-lg" id="goStep7Btn">Continue to Revision (FSRS) →</button>
           <button type="button" class="btn btn-secondary" id="finishViaErrorBtn">Finish Chapter & Rotate →</button>
         </div>
       </div>
     `;
     rightStatsHtml = `<div class="stat-card"><div class="label">Next in Rotation</div><div class="val" style="font-size:15px">${esc(nextRot.name)}</div><div class="sub">${esc(nextRot.subject)} · ${esc(nextRot.priority)}</div></div>`;
   } else {
-    const autoRev = calculateAutoRevisionDate(ch.id);
-    const curRev = state.revisions[ch.id]?.nextDate || autoRev.dateKey;
+    const fsrs = calculateFsrsRecommendation(ch.id, 3);
+    const curRev = state.revisions[ch.id]?.nextDate || fsrs.dateKey;
     mainHtml = `
       <div class="panel">
-        <div class="panel-header"><div><span class="badge green-soft">Step 7 of 7 · Auto-Calculated</span><h2 class="mt-1">Schedule Revision Date</h2></div></div>
+        <div class="panel-header"><div><span class="badge sky-soft">Step 7 of 7 · FSRS Adaptive</span><h2 class="mt-1">Schedule Spaced Revision</h2></div><span class="badge ${fsrs.risk === 'High Risk' ? 'bleed' : 'sky-soft'}">${esc(fsrs.risk)}</span></div>
         <div class="stat-card mb-2">
-          <div class="label">Recommended Revision Date</div>
-          <div class="val" style="color:var(--green)">${autoRev.dateKey} (in ${autoRev.days}d)</div>
-          <div class="sub">Aligned to Prep End Date (${getCountdownInfo().prepStr}, ${getCountdownInfo().prepDays}d left), ${autoRev.acc}% accuracy, and ${autoRev.openM} open errors.</div>
+          <div class="label">FSRS Optimal Review Date</div>
+          <div class="val" style="color:var(--sky)">${fsrs.dateKey} (in ${fsrs.days}d)</div>
+          <div class="sub">Stability: ${fsrs.stability}d · Difficulty: ${fsrs.difficulty}/10 · Accuracy: ${fsrs.accuracy}% · Open Errors: ${fsrs.openErrors} · Prep End: ${getCountdownInfo().prepDays}d left</div>
         </div>
-        <label class="field mb-2">Revision Date<input type="date" id="revDateInput" value="${curRev}" /></label>
-        <button type="button" class="btn btn-lg" id="confirmRevFinishBtn">Lock Revision & Load ${esc(nextRot.name)} →</button>
+        <label class="field mb-2">Revision Date (override if needed)<input type="date" id="revDateInput" value="${curRev}" /></label>
+        <button type="button" class="btn btn-lg" id="confirmRevFinishBtn">Lock FSRS Revision & Load ${esc(nextRot.name)} →</button>
       </div>
     `;
     rightStatsHtml = `<div class="stat-card"><div class="label">Next Rotating Chapter</div><div class="val" style="font-size:15px">${esc(nextRot.name)}</div><div class="sub">${esc(nextRot.subject)} · ${esc(nextRot.priority)}</div></div>`;
@@ -784,7 +1026,7 @@ function renderWorkspace(el) {
     <div class="workspace-grid">
       <div>${mainHtml}</div>
       <div class="panel">
-        <div class="panel-header"><h3>Step Stats</h3><span class="badge green-soft">${esc(ch.priority)}</span></div>
+        <div class="panel-header"><h3>Step Stats</h3><span class="badge sky-soft">${esc(ch.priority)}</span></div>
         ${rightStatsHtml}
       </div>
     </div>
@@ -812,6 +1054,7 @@ function renderWorkspace(el) {
     el.querySelector('#completeSimpleStepBtn').onclick = (e) => {
       if (!st.steps[stepIdx]) {
         st.steps[stepIdx] = true;
+        st.updatedAt = new Date().toISOString();
         awardPerformance(0, 5, `${stepDef.short} complete`, e.currentTarget, false, `step-${ch.id}-${stepIdx}`);
         logActivity('step', `${stepDef.short} — ${ch.name}`, ch.id);
       }
@@ -821,11 +1064,11 @@ function renderWorkspace(el) {
     const swBtn = el.querySelector('#switchChFromWorkBtn');
     if (swBtn) swBtn.onclick = () => setView('chapters');
   } else if (stepIdx === 2) {
-    const saveLec = () => { state.lectures[ch.id] = lec; commitState(); };
+    const saveLec = () => { lec.updatedAt = new Date().toISOString(); state.lectures[ch.id] = lec; commitState(); };
     el.querySelector('#modeAutoBtn').onclick = () => { lec.mode = 'auto'; saveLec(); renderWorkspace(el); };
     el.querySelector('#modeMirrorBtn').onclick = () => { lec.mode = 'mirror'; saveLec(); renderWorkspace(el); };
     el.querySelector('#modeManualBtn').onclick = () => { lec.mode = 'manual'; saveLec(); renderWorkspace(el); };
-    el.querySelector('#lecDurMin').onchange = (e) => { lec.totalSec = Math.max(300, (+e.target.value || 60) * 60); saveLec(); renderWorkspace(el); };
+    el.querySelector('#lecDurMin').onchange = (e) => { lec.totalSec = Math.max(60, (+e.target.value || 60) * 60); saveLec(); renderWorkspace(el); };
     el.querySelector('#lecSpeed').onchange = (e) => {
       lec.speed = +e.target.value;
       try { ytPlayer?.setPlaybackRate?.(lec.speed); } catch {}
@@ -837,94 +1080,180 @@ function renderWorkspace(el) {
       if (!id) return showToast('Enter a valid YouTube link.');
       lec.ytUrl = raw; lec.ytId = id; saveLec(); renderWorkspace(el);
     };
+
     const checkChests = (anchor) => {
+      let bonusElo = 0, bonusCoins = 0, bonusLvlXp = 0;
       const pct = lec.totalSec > 0 ? (lec.watchedSec / lec.totalSec) * 100 : 0;
       if (pct >= 50 && !lec.halfClaimed) {
         lec.halfClaimed = true;
-        awardPerformance(10, 15, '50% Lecture Milestone', anchor, true);
+        const r = awardPerformance(10, 15, '50% Lecture Milestone', anchor, true);
+        if (r) { bonusElo += r.elo; bonusCoins += r.coins; bonusLvlXp += r.levelXp; }
         logActivity('lecture', `50% Lecture — ${ch.name}`, ch.id);
       }
       if (pct >= 98 && !lec.fullClaimed) {
-        lec.fullClaimed = true; st.steps[2] = true;
-        awardPerformance(20, 30, '100% Lecture Complete', anchor, true);
+        lec.fullClaimed = true; st.steps[2] = true; st.updatedAt = new Date().toISOString();
+        const r = awardPerformance(20, 30, '100% Lecture Complete', anchor, true);
+        if (r) { bonusElo += r.elo; bonusCoins += r.coins; bonusLvlXp += r.levelXp; }
         logActivity('lecture', `Completed Lecture — ${ch.name}`, ch.id);
         const nxt = document.getElementById('nextFromLecBtn');
         if (nxt) nxt.disabled = false;
       }
+      return { bonusElo, bonusCoins, bonusLvlXp };
     };
+
+    const pushWatchUndo = (entry) => {
+      state.lectureUndoLog = state.lectureUndoLog || [];
+      state.lectureUndoLog.push({ id: uid('lundo'), chapterId: ch.id, ts: new Date().toISOString(), ...entry });
+      if (state.lectureUndoLog.length > 25) state.lectureUndoLog = state.lectureUndoLog.slice(-25);
+    };
+
     const pulseBtn = el.querySelector('#togglePulseBtn');
     if (pulseBtn) pulseBtn.onclick = (e) => {
       if (watchPulseRunning) {
         clearInterval(watchPulseInterval); watchPulseInterval = null; watchPulseRunning = false;
-        renderWorkspace(el);
+        saveLec(); renderWorkspace(el);
         return;
       }
       if (lec.mode === 'auto' && (!ytPlayer?.getPlayerState || !window.YT?.PlayerState)) {
         return showToast('Load a YouTube video first, or switch to Study Mirror mode.');
       }
       watchPulseRunning = true;
+      watchPulseLastTickMs = Date.now();
       let lastMediaTime = null;
       e.currentTarget.textContent = 'Pause Pulse';
       e.currentTarget.className = 'btn btn-bleed';
 
       watchPulseInterval = setInterval(() => {
-        let progressed = false;
+        const nowMs = Date.now();
+        const wallDelta = Math.max(0.5, Math.min(30, (nowMs - watchPulseLastTickMs) / 1000));
+        watchPulseLastTickMs = nowMs;
+
+        let progressedSec = 0;
         if (lec.mode === 'mirror') {
-          lec.watchedSec = Math.min(lec.totalSec, (lec.watchedSec || 0) + (lec.speed || 1));
-          progressed = true;
+          progressedSec = wallDelta * (lec.speed || 1);
         } else if (ytPlayer && ytPlayer.getPlayerState() === window.YT.PlayerState.PLAYING) {
           const mediaTime = Number(ytPlayer.getCurrentTime?.() || 0);
           if (lastMediaTime !== null) {
             const delta = mediaTime - lastMediaTime;
-            if (delta > 0 && delta <= Math.max(2.6, (lec.speed || 1) * 1.35)) {
-              lec.watchedSec = Math.min(lec.totalSec, (lec.watchedSec || 0) + delta);
-              progressed = true;
+            if (delta > 0 && delta <= Math.max(4, wallDelta * (lec.speed || 1) * 1.45)) {
+              progressedSec = delta;
             }
           }
           lastMediaTime = mediaTime;
         } else {
           lastMediaTime = null;
         }
-        if (!progressed) return;
+        if (progressedSec <= 0) return;
 
-        watchPulseAccumSec += 1;
-        // 5-minute watch tick: +1 Elo · +2 Coins
+        const prevHalf = lec.halfClaimed, prevFull = lec.fullClaimed, prevStep2 = st.steps[2];
+        lec.watchedSec = Math.min(lec.totalSec, (lec.watchedSec || 0) + progressedSec);
+        watchSessionSec += wallDelta;
+        watchPulseAccumSec += wallDelta;
+
         if (watchPulseAccumSec >= 300) {
-          watchPulseAccumSec -= 300;
-          awardPerformance(1, 2, '5m Lecture Watch Complete');
-          logActivity('lecture', `Watched 5m — ${ch.name}`, ch.id);
+          const blocks = Math.floor(watchPulseAccumSec / 300);
+          watchPulseAccumSec -= blocks * 300;
+          const r = awardPerformance(blocks, blocks * 2, `${blocks * 5}m Live Lecture Watch`);
+          const cRes = checkChests(null);
+          pushWatchUndo({
+            secDelta: blocks * 300,
+            eloDelta: (r?.elo || 0) + cRes.bonusElo,
+            coinDelta: (r?.coins || 0) + cRes.bonusCoins,
+            lvlXpDelta: (r?.levelXp || 0) + cRes.bonusLvlXp,
+            prevHalf, prevFull, prevStep2
+          });
+          logActivity('lecture', `Watched ${blocks * 5}m — ${ch.name}`, ch.id);
+        } else {
+          checkChests(null);
         }
-        checkChests(null);
+
+        lec.updatedAt = new Date().toISOString();
         state.lectures[ch.id] = lec;
         saveLocalState(state);
         renderGlobalHud();
-        const pct = Math.min(100, Math.round((lec.watchedSec / lec.totalSec) * 100));
+
+        const pct = Math.min(100, Math.round((lec.watchedSec / Math.max(1, lec.totalSec)) * 100));
         const fill = document.getElementById('lecProgFill');
         const lbl = document.getElementById('lecWatchLabel');
+        const sLbl = document.getElementById('lecSessionLabel');
+        const rVal = document.getElementById('rightSessionVal');
         if (fill) fill.style.width = `${pct}%`;
-        if (lbl) lbl.textContent = `Watched: ${fmtTime(lec.watchedSec)} / ${fmtTime(lec.totalSec)} (${pct}%)`;
+        if (lbl) lbl.textContent = `Total Watched: ${fmtTime(lec.watchedSec)} / ${fmtTime(lec.totalSec)} (${pct}%)`;
+        if (sLbl) sLbl.textContent = `Live Session: ${fmtTime(watchSessionSec)}`;
+        if (rVal) rVal.textContent = fmtTime(watchSessionSec);
       }, 1000);
     };
 
-    const addWatchBlock = (secToAdd, eloAmt, coinAmt, label, anchor) => {
-      lec.watchedSec = Math.min(lec.totalSec, (lec.watchedSec || 0) + secToAdd);
-      awardPerformance(eloAmt, coinAmt, label, anchor);
+    const addWatchBlock = (secToAdd, label, anchor) => {
+      const prevHalf = lec.halfClaimed, prevFull = lec.fullClaimed, prevStep2 = st.steps[2];
+      const before = lec.watchedSec || 0;
+      lec.watchedSec = Math.min(lec.totalSec, before + secToAdd);
+      const actualAdded = Math.max(0, lec.watchedSec - before);
+      if (actualAdded <= 0 && lec.watchedSec >= lec.totalSec) return showToast('Lecture already at 100%.');
+      watchSessionSec += actualAdded;
+      const blocks5 = Math.max(1, Math.round(actualAdded / 300));
+      const r = awardPerformance(blocks5, blocks5 * 2, label, anchor);
       logActivity('lecture', `${label} — ${ch.name}`, ch.id);
-      checkChests(anchor);
+      const cRes = checkChests(anchor);
+      pushWatchUndo({
+        secDelta: actualAdded,
+        eloDelta: (r?.elo || 0) + cRes.bonusElo,
+        coinDelta: (r?.coins || 0) + cRes.bonusCoins,
+        lvlXpDelta: (r?.levelXp || 0) + cRes.bonusLvlXp,
+        prevHalf, prevFull, prevStep2
+      });
       saveLec();
       renderWorkspace(el);
     };
-    el.querySelector('#add5mBtn').onclick = (e) => addWatchBlock(300, 1, 2, '+5m Lecture Watched', e.currentTarget);
-    el.querySelector('#add10mBtn').onclick = (e) => addWatchBlock(600, 2, 4, '+10m Lecture Watched', e.currentTarget);
-    el.querySelector('#add30mBtn').onclick = (e) => addWatchBlock(1800, 6, 12, '+30m Lecture Watched', e.currentTarget);
+
+    el.querySelector('#add5mBtn').onclick = (e) => addWatchBlock(300, '+5m Lecture Watched', e.currentTarget);
+    el.querySelector('#add10mBtn').onclick = (e) => addWatchBlock(600, '+10m Lecture Watched', e.currentTarget);
+    el.querySelector('#add30mBtn').onclick = (e) => addWatchBlock(1800, '+30m Lecture Watched', e.currentTarget);
+    el.querySelector('#addCustomMinBtn').onclick = (e) => {
+      const mins = Math.max(1, Number(el.querySelector('#customMinIn').value) || 0);
+      if (!mins) return showToast('Enter minutes watched.');
+      addWatchBlock(mins * 60, `+${mins}m Lecture Watched`, e.currentTarget);
+    };
     el.querySelector('#markFullLecBtn').onclick = (e) => {
-      const remBlocks = Math.max(0, Math.floor(Math.max(0, lec.totalSec - (lec.watchedSec || 0)) / 300));
-      lec.watchedSec = lec.totalSec;
-      if (remBlocks > 0) awardPerformance(remBlocks, remBlocks * 2, `Logged ${remBlocks * 5}m`, e.currentTarget);
-      checkChests(e.currentTarget);
+      const rem = Math.max(0, lec.totalSec - (lec.watchedSec || 0));
+      if (rem <= 0) return showToast('Already 100% watched.');
+      addWatchBlock(rem, 'Completed Full Lecture', e.currentTarget);
+    };
+
+    // Undo last logged watch segment (reverts time + Elo + Coins + Level XP cleanly!)
+    el.querySelector('#undoLecBtn').onclick = () => {
+      const idx = [...(state.lectureUndoLog || [])].map((u) => u.chapterId).lastIndexOf(ch.id);
+      if (idx < 0) return showToast('Nothing to undo for this lecture.');
+      const entry = state.lectureUndoLog.splice(idx, 1)[0];
+      lec.watchedSec = Math.max(0, (lec.watchedSec || 0) - (entry.secDelta || 0));
+      watchSessionSec = Math.max(0, watchSessionSec - (entry.secDelta || 0));
+      state.xp = Math.max(100, state.xp - (entry.eloDelta || 0));
+      state.coins = Math.max(0, state.coins - (entry.coinDelta || 0));
+      state.playerXp = Math.max(0, (state.playerXp || 0) - (entry.lvlXpDelta || 0));
+      if (!entry.prevHalf) lec.halfClaimed = false;
+      if (!entry.prevFull) lec.fullClaimed = false;
+      if (!entry.prevStep2) st.steps[2] = false;
+      playSound('click');
       saveLec();
       renderWorkspace(el);
+      showToast(`Undid ${fmtTime(entry.secDelta)} watch log.`);
     };
+
+    // Reset watched time for re-watching from 0:00
+    el.querySelector('#resetLecWatchBtn').onclick = () => {
+      if (!confirm('Reset watched progress for this lecture to 00:00 so you can watch again?')) return;
+      lec.watchedSec = 0;
+      lec.halfClaimed = false;
+      lec.fullClaimed = false;
+      st.steps[2] = false;
+      watchSessionSec = 0;
+      state.lectureUndoLog = (state.lectureUndoLog || []).filter((u) => u.chapterId !== ch.id);
+      playSound('click');
+      saveLec();
+      renderWorkspace(el);
+      showToast('Lecture progress reset to 00:00.');
+    };
+
     el.querySelector('#nextFromLecBtn').onclick = () => { state.activeStep = 3; commitState(); renderWorkspace(el); };
 
     if (lec.mode === 'auto' && lec.ytId) {
@@ -934,7 +1263,24 @@ function renderWorkspace(el) {
           ytPlayer = new window.YT.Player('ytPlayerMount', {
             videoId: lec.ytId,
             playerVars: { rel: 0, modestbranding: 1 },
-            events: { onReady: (ev) => { try { ev.target.setPlaybackRate(lec.speed || 1); } catch {} } }
+            events: {
+              onReady: (ev) => {
+                try { ev.target.setPlaybackRate(lec.speed || 1); } catch {}
+                // Automatically load exact YouTube video total duration!
+                const dur = Math.floor(Number(ev.target.getDuration?.() || 0));
+                if (dur >= 30 && Math.abs((lec.totalSec || 0) - dur) > 15) {
+                  lec.totalSec = dur;
+                  lec.updatedAt = new Date().toISOString();
+                  state.lectures[ch.id] = lec;
+                  saveLocalState(state);
+                  const durInp = document.getElementById('lecDurMin');
+                  if (durInp) durInp.value = Math.max(1, Math.round(dur / 60));
+                  const lbl = document.getElementById('lecWatchLabel');
+                  const pct = Math.min(100, Math.round(((lec.watchedSec || 0) / dur) * 100));
+                  if (lbl) lbl.textContent = `Total Watched: ${fmtTime(lec.watchedSec)} / ${fmtTime(dur)} (${pct}%)`;
+                }
+              }
+            }
           });
         }
       });
@@ -942,10 +1288,10 @@ function renderWorkspace(el) {
   } else if (stepIdx === 3) {
     el.querySelector('#launchPracticeBtn').onclick = () => setView('practice');
     const sk = el.querySelector('#skipToAnalyseBtn');
-    if (sk) sk.onclick = () => { st.steps[3] = true; state.activeStep = 4; commitState(); renderWorkspace(el); };
+    if (sk) sk.onclick = () => { st.steps[3] = true; st.updatedAt = new Date().toISOString(); state.activeStep = 4; commitState(); renderWorkspace(el); };
   } else if (stepIdx === 4) {
     el.querySelector('#completeAnalyseBtn').onclick = (e) => {
-      st.steps[4] = true;
+      st.steps[4] = true; st.updatedAt = new Date().toISOString();
       awardPerformance(8, 10, 'Analysis Complete', e.currentTarget, false, `step-${ch.id}-4`);
       logActivity('step', `Analysed Q&A — ${ch.name}`, ch.id);
       state.activeStep = 5; commitState(); renderWorkspace(el);
@@ -954,7 +1300,7 @@ function renderWorkspace(el) {
     el.querySelectorAll('[data-resolve-m]').forEach((b) => {
       b.onclick = () => {
         const m = state.mistakes.find((x) => x.id === b.dataset.resolveM);
-        if (m) { m.status = 'resolved'; awardPerformance(5, 5, 'Error Resolved', b); logActivity('revision', `Resolved error in ${ch.name}`, ch.id); commitState(); renderWorkspace(el); }
+        if (m) { m.status = 'resolved'; m.updatedAt = new Date().toISOString(); awardPerformance(5, 5, 'Error Resolved', b); logActivity('revision', `Resolved error in ${ch.name}`, ch.id); commitState(); renderWorkspace(el); }
       };
     });
     el.querySelector('#addManualErrBtn').onclick = () => {
@@ -963,10 +1309,10 @@ function renderWorkspace(el) {
       playSound('click'); commitState(); renderWorkspace(el);
     };
     el.querySelector('#goStep7Btn').onclick = () => {
-      st.steps[5] = true; state.activeStep = 6; commitState(); renderWorkspace(el);
+      st.steps[5] = true; st.updatedAt = new Date().toISOString(); state.activeStep = 6; commitState(); renderWorkspace(el);
     };
     el.querySelector('#finishViaErrorBtn').onclick = (e) => {
-      st.steps[5] = true; st.completed = true;
+      st.steps[5] = true; st.completed = true; st.updatedAt = new Date().toISOString();
       awardPerformance(35, 40, `${ch.name} Completed`, e.currentTarget, true, `ch-done-${ch.id}`);
       logActivity('complete', `Completed ${ch.name}`, ch.id);
       momentumBanner = { title: `${ch.name} Completed`, subtitle: `Auto-loaded next chapter: ${nextRot.subject} — ${nextRot.name}.` };
@@ -974,38 +1320,76 @@ function renderWorkspace(el) {
     };
   } else {
     el.querySelector('#confirmRevFinishBtn').onclick = (e) => {
-      const dt = el.querySelector('#revDateInput').value || addDaysKey(4);
-      state.revisions[ch.id] = { nextDate: dt, history: state.revisions[ch.id]?.history || [] };
-      st.steps[6] = true; st.completed = true;
-      awardPerformance(40, 45, `${ch.name} Mastered & Scheduled`, e.currentTarget, true, `ch-revdone-${ch.id}`);
-      logActivity('complete', `Scheduled revision & finished ${ch.name}`, ch.id);
-      momentumBanner = { title: `${ch.name} Complete`, subtitle: `Revision locked for ${dt}. Loaded ${nextRot.subject} — ${nextRot.name}.` };
+      const fsrs = calculateFsrsRecommendation(ch.id, 3);
+      const dt = el.querySelector('#revDateInput').value || fsrs.dateKey;
+      const prevHist = state.revisions[ch.id]?.history || [];
+      state.revisions[ch.id] = {
+        nextDate: dt,
+        stability: fsrs.stability,
+        difficulty: fsrs.difficulty,
+        reps: fsrs.reps,
+        lapses: fsrs.lapses,
+        lastReviewedAt: new Date().toISOString(),
+        history: prevHist
+      };
+      st.steps[6] = true; st.completed = true; st.updatedAt = new Date().toISOString();
+      awardPerformance(40, 45, `${ch.name} Mastered & FSRS Scheduled`, e.currentTarget, true, `ch-revdone-${ch.id}`);
+      logActivity('complete', `Scheduled FSRS revision & finished ${ch.name}`, ch.id);
+      momentumBanner = { title: `${ch.name} Complete`, subtitle: `FSRS revision set for ${dt}. Loaded ${nextRot.subject} — ${nextRot.name}.` };
       activateChapter(nextRot.id, true);
     };
   }
 }
 
-// ================= 2. DASHBOARD (Command Center — Dual Countdowns & Streak Milestones) =================
+// ================= 2. DASHBOARD (Command Center + Daily Login Rewards + Dual Countdowns + Level) =================
 function renderDashboard(el) {
   const cd = getCountdownInfo();
   const league = getLeagueInfo(state.xp);
+  const lvl = getLevelInfo(state.playerXp || 0);
   const ch = getChapter(state.activeChapterId);
   const nextCh = getNextRotationChapter(ch?.id);
   const streak = computeStreak();
   const bounties = getTodayBounties();
+  const daily = getDailyLoginState();
   const activeSyllabus = getActiveSyllabusChapters();
   const doneCount = activeSyllabus.filter((c) => getChapterStepState(c.id).completed).length;
 
   el.innerHTML = `
-    ${(state.activeBoosters?.coin2x || state.activeBoosters?.elo15x || state.activeBoosters?.mock2x) ? `
+    <!-- Daily Login Reward Card -->
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <h3>Daily Login Reward</h3>
+          <div class="small muted">${daily.claimedToday ? `Day ${daily.nextDayIdx + 1} claimed! Come back tomorrow for the next chest.` : `Claim today's reward: +${daily.reward.coins} Coins · +${daily.reward.levelXp} Lvl XP · +${daily.reward.elo} Elo`}</div>
+        </div>
+        <button type="button" class="btn btn-sm ${daily.claimedToday ? 'btn-secondary' : ''}" id="claimDailyBtn" ${daily.claimedToday ? 'disabled' : ''}>
+          ${daily.claimedToday ? 'Claimed Today ✓' : `Claim Day ${daily.reward.day}`}
+        </button>
+      </div>
+      <div class="daily-track">
+        ${DAILY_LOGIN_REWARDS.map((r, i) => {
+          const isClaimed = daily.claimedToday ? i <= daily.nextDayIdx : i < daily.nextDayIdx;
+          const isCurrent = !daily.claimedToday && i === daily.nextDayIdx;
+          return `
+            <div class="daily-day ${isCurrent ? 'today' : isClaimed ? 'claimed' : ''}">
+              <div class="mono"><strong>D${r.day}</strong></div>
+              <div>+${r.coins}C</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    ${(state.activeBoosters?.coin2x || state.activeBoosters?.elo15x || state.activeBoosters?.lvlXp2x || state.activeBoosters?.mock2x) ? `
       <div class="momentum-banner">
         <div class="row space-between">
           <span class="small"><strong>Active Session Boosters:</strong> ${[
-            state.activeBoosters.elo15x ? '1.5x Elo Boost' : '',
-            state.activeBoosters.coin2x ? '2x Coin Surge' : '',
-            state.activeBoosters.mock2x ? '2x Mock Elo Overdrive' : ''
+            state.activeBoosters.elo15x ? '1.5x Elo' : '',
+            state.activeBoosters.coin2x ? '2x Coins' : '',
+            state.activeBoosters.lvlXp2x ? '2x Level XP' : '',
+            state.activeBoosters.mock2x ? '2x Mock Elo' : ''
           ].filter(Boolean).join(' · ')}</span>
-          <span class="badge green">ARMED</span>
+          <span class="badge sky">ARMED</span>
         </div>
       </div>
     ` : ''}
@@ -1016,16 +1400,19 @@ function renderDashboard(el) {
           <h2>Command Center</h2>
           <div class="small muted">${esc(state.profile.examName)} · ${esc([state.profile.stageLabel, state.profile.attemptLabel].filter(Boolean).join(' · '))}</div>
         </div>
-        <button type="button" class="badge green-soft" id="dashLeaguePill" style="border:none;cursor:pointer">
-          <span class="league-crest-svg">${league.svg}</span>
-          <span>${esc(league.name)} · ${state.xp} Elo</span>
-        </button>
+        <div class="row" style="gap:8px">
+          <span class="badge sky-soft mono">Level ${lvl.level} (${lvl.pct}%)</span>
+          <button type="button" class="badge sky-soft" id="dashLeaguePill" style="border:none;cursor:pointer">
+            <span class="league-crest-svg">${league.svg}</span>
+            <span>${esc(league.name)} · ${state.xp.toLocaleString()} Elo</span>
+          </button>
+        </div>
       </div>
 
       <div class="grid-4 mb-2">
         <div class="stat-card">
           <div class="label">Prep End Countdown</div>
-          <div class="val" style="color:var(--green)">${cd.prepDays}d</div>
+          <div class="val" style="color:var(--sky)">${cd.prepDays}d</div>
           <div class="sub">Finish syllabus by ${esc(cd.prepStr)}</div>
         </div>
         <div class="stat-card">
@@ -1047,7 +1434,7 @@ function renderDashboard(el) {
 
       <div class="grid-2">
         <div class="stat-card">
-          <div class="row space-between"><span class="label">Consistent Streak Rewards</span><span class="mono small" style="color:var(--green)">${streak}d active</span></div>
+          <div class="row space-between"><span class="label">Consistent Streak Rewards</span><span class="mono small" style="color:var(--sky)">${streak}d active</span></div>
           <div class="milestone-track">
             ${STREAK_MILESTONES.map((m) => `
               <div class="ms-node ${streak >= m.days ? 'hit' : ''}">
@@ -1059,9 +1446,11 @@ function renderDashboard(el) {
         </div>
 
         <div class="stat-card">
-          <div class="row space-between"><span class="label">League Progress (to 10,000 Legend)</span><span class="small mono" style="color:var(--green)">${league.pct}%</span></div>
-          <div class="small mt-1"><strong>${esc(league.name)}</strong> → ${esc(league.next.name)} (${league.needed} Elo left)</div>
+          <div class="row space-between"><span class="label">League Progress (to 15,000 Legend 3)</span><span class="small mono" style="color:var(--sky)">${league.pct}%</span></div>
+          <div class="small mt-1"><strong>${esc(league.name)}</strong> → ${esc(league.next.name)} (${league.needed.toLocaleString()} Elo left)</div>
           <div class="progress-bar mt-1"><span style="width:${league.pct}%"></span></div>
+          <div class="row space-between mt-1"><span class="small muted">Player Level ${lvl.level} → ${lvl.level + 1}</span><span class="small mono muted">${lvl.needed} XP left</span></div>
+          <div class="progress-bar mt-1"><span style="width:${lvl.pct}%"></span></div>
         </div>
       </div>
     </div>
@@ -1070,7 +1459,7 @@ function renderDashboard(el) {
       <div class="panel">
         <div class="panel-header"><h3>Active Chapter</h3><button type="button" class="btn btn-secondary btn-sm" id="dashMapBtn">Chapter Map</button></div>
         <div class="stat-card mb-1">
-          <div class="row space-between"><span class="label">${esc(ch.subject)} · ${esc(ch.priority)}</span><span class="badge green-soft">Step ${(state.activeStep || 0) + 1} / 7</span></div>
+          <div class="row space-between"><span class="label">${esc(ch.subject)} · ${esc(ch.priority)}</span><span class="badge sky-soft">Step ${(state.activeStep || 0) + 1} / 7</span></div>
           <div style="font-weight:750;font-size:17px;margin:6px 0 4px">${esc(ch.name)}</div>
           <div class="small muted mb-2">${esc(PIPELINE_STEPS[state.activeStep || 0].title)}</div>
           <div class="row">
@@ -1101,6 +1490,7 @@ function renderDashboard(el) {
     </div>
   `;
 
+  el.querySelector('#claimDailyBtn').onclick = (e) => { claimDailyLoginReward(e.currentTarget); renderDashboard(el); };
   el.querySelector('#dashLeaguePill').onclick = () => setView('leagues');
   el.querySelector('#dashMapBtn').onclick = () => setView('chapters');
   el.querySelector('#dashResumeBtn').onclick = () => setView('workspace');
@@ -1138,7 +1528,7 @@ function renderChapterMap(el) {
     <div class="panel">
       <div class="panel-header">
         <div><h2>Chapter Map — ${esc(state.profile.examName)}</h2><div class="small muted">Select one chapter to isolate it in Active Chapter.</div></div>
-        <span class="badge green-soft">${filtered.length} chapters</span>
+        <span class="badge sky-soft">${filtered.length} chapters</span>
       </div>
 
       <details class="stat-card mb-2">
@@ -1165,8 +1555,8 @@ function renderChapterMap(el) {
               <div class="row" style="gap:7px">
                 <strong>${esc(c.name)}</strong>
                 <span class="badge">${esc(c.subject)}</span>
-                <span class="badge ${c.priority === 'JEE Main Deleted' ? 'bleed' : 'green-soft'}">${esc(c.priority)}</span>
-                ${st.completed ? '<span class="badge green">Done</span>' : ''}
+                <span class="badge ${c.priority === 'JEE Main Deleted' ? 'bleed' : 'sky-soft'}">${esc(c.priority)}</span>
+                ${st.completed ? '<span class="badge sky">Done</span>' : ''}
               </div>
               <div class="small muted mt-1 mono">Pipeline: ${st.steps.filter(Boolean).length} / 7</div>
             </div>
@@ -1180,7 +1570,7 @@ function renderChapterMap(el) {
   el.querySelector('#addCustomChBtn').onclick = () => {
     const name = el.querySelector('#newChName').value.trim();
     if (!name) return showToast('Enter a chapter name.');
-    const ch = { id: uid('ch'), name, subject: el.querySelector('#newChSubj').value, priority: el.querySelector('#newChPrio').value };
+    const ch = { id: uid('ch'), name, subject: el.querySelector('#newChSubj').value, priority: el.querySelector('#newChPrio').value, createdAt: new Date().toISOString() };
     state.customChapters.push(ch);
     playSound('tick');
     commitState(); renderChapterMap(el);
@@ -1224,10 +1614,10 @@ async function finishQpSession() {
     const ch = getChapter(activeSession.chapterId);
     const c = activeSession.questions.filter((q) => q.result === 'correct').length;
     const inc = activeSession.questions.filter((q) => q.result === 'incorrect').length;
-    // Balanced Elo: +(Correct * 2) - (Wrong * 1), min +3
     const eloGain = Math.max(3, (c * 2) - inc);
     const coinGain = c + (inc === 0 && c >= 10 ? 10 : 0);
     getChapterStepState(ch.id).steps[3] = true;
+    getChapterStepState(ch.id).updatedAt = new Date().toISOString();
     state.activeStep = 4;
     awardPerformance(eloGain, coinGain, `Practice Complete (${c}C / ${inc}W)`, null, true, null, true);
     logActivity('practice', `${ch.name}: ${c}C/${inc}W`, ch.id);
@@ -1252,8 +1642,8 @@ function renderPracticeTab(el) {
         <div class="panel ${qCombo >= 3 ? 'flow-glow' : ''}">
           <div class="panel-header">
             <div>
-              <span class="badge green-soft">Question Practice</span>
-              ${qCombo >= 3 ? `<span class="badge green">${qCombo}x Flow Streak</span>` : ''}
+              <span class="badge sky-soft">Question Practice</span>
+              ${qCombo >= 3 ? `<span class="badge sky">${qCombo}x Flow Streak</span>` : ''}
               <h2 class="mt-1">${esc(ch.name)} — Q${qNum} of ${activeSession.totalQ}</h2>
             </div>
             <div class="row">
@@ -1275,7 +1665,7 @@ function renderPracticeTab(el) {
         <div class="panel">
           <h3>Live Session</h3>
           <div class="stat-card mt-1 mb-1"><div class="label">Logged</div><div class="val">${activeSession.questions.length} / ${activeSession.totalQ}</div></div>
-          <div class="stat-card"><div class="label">Flow Combo</div><div class="val" style="color:var(--green)">${qCombo}x</div></div>
+          <div class="stat-card"><div class="label">Flow Combo</div><div class="val" style="color:var(--sky)">${qCombo}x</div></div>
         </div>
       </div>
     `;
@@ -1318,7 +1708,7 @@ function renderPracticeTab(el) {
     <div class="workspace-grid">
       <div>
         <div class="panel">
-          <div class="panel-header"><h2>Question Practice — ${esc(ch.name)}</h2><span class="badge green-soft">Score-Based Elo</span></div>
+          <div class="panel-header"><h2>Question Practice — ${esc(ch.name)}</h2><span class="badge sky-soft">Score-Based Elo</span></div>
           <div class="grid-3 mb-2">
             <label class="field">Total Questions<input type="number" id="qpTotal" min="1" max="150" value="${state.settings.defaultBatchSize || 15}" /></label>
             <label class="field">Timer Mode<select id="qpMode"><option value="countdown">Countdown</option><option value="stopwatch">Stopwatch</option></select></label>
@@ -1339,8 +1729,8 @@ function renderPracticeTab(el) {
               <div class="row space-between" style="padding:10px 12px;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;margin-top:8px">
                 <div><strong>${esc(getChapter(ex.chapterId).name)}</strong> · ${ex.questions.length} Qs</div>
                 <div class="row" style="gap:6px">
-                  <span class="badge green-soft">${sAcc}% acc</span>
-                  <span class="badge ${inc > 0 ? 'bleed' : 'green-soft'}">Bleed: -${inc}</span>
+                  <span class="badge sky-soft">${sAcc}% acc</span>
+                  <span class="badge ${inc > 0 ? 'bleed' : 'sky-soft'}">Bleed: -${inc}</span>
                   <span class="badge ${pace.cls}">${pace.label}</span>
                 </div>
               </div>
@@ -1352,7 +1742,7 @@ function renderPracticeTab(el) {
       <div class="panel">
         <h3>Practice Stats</h3>
         <div class="stat-card mt-1 mb-1"><div class="label">Chapter Qs</div><div class="val">${allQ.length}</div></div>
-        <div class="stat-card mb-1"><div class="label">Accuracy</div><div class="val" style="color:var(--green)">${acc === null ? '—' : acc + '%'}</div></div>
+        <div class="stat-card mb-1"><div class="label">Accuracy</div><div class="val" style="color:var(--sky)">${acc === null ? '—' : acc + '%'}</div></div>
         <div class="stat-card"><div class="label">Reward Formula</div><div class="small muted mt-1">Elo: +(Correct × 2) − (Wrong × 1)<br>Coins: Correct × 1 (+10 zero-bleed)</div></div>
       </div>
     </div>
@@ -1372,7 +1762,7 @@ function renderPracticeTab(el) {
   };
 }
 
-// ================= 5. REVISION & 5-MINUTE NIGHT RECALL =================
+// ================= 5. FSRS / SM-2 REVISION ARENA & 5-MINUTE NIGHT RECALL =================
 function launchNightRecall() {
   const deck = [];
   const openM = state.mistakes.filter((m) => m.status !== 'resolved').slice().reverse();
@@ -1392,7 +1782,7 @@ function launchNightRecall() {
       kind: 'Active Recall',
       chapter: ch.name,
       front: `Recall the top 3 formulas & traps in ${ch.name}`,
-      back: `State each formula aloud or on scratch paper before sleeping. If you hesitated, flag ${ch.name} for tomorrow's revision.`
+      back: `State each formula aloud or on scratch paper before sleeping. If you hesitated, rate ${ch.name} as Hard in FSRS Revision.`
     });
   }
   if (!deck.length) return showToast('Log a chapter or practice session first.');
@@ -1407,7 +1797,7 @@ function renderNightRecallOverlay() {
   ov.innerHTML = `
     <div class="overlay-card" style="text-align:center">
       <div class="row space-between mb-2">
-        <span class="badge green-soft">${esc(card.kind)} · ${nightIdx + 1}/${nightDeck.length}</span>
+        <span class="badge sky-soft">${esc(card.kind)} · ${nightIdx + 1}/${nightDeck.length}</span>
         <button type="button" class="btn btn-secondary btn-sm" id="closeNightBtn">✕ Exit</button>
       </div>
       <div class="small muted">${esc(card.chapter)}</div>
@@ -1437,7 +1827,14 @@ function renderRevisionTab(el) {
   const tk = todayKey();
   const scheduled = getChapters()
     .filter((c) => state.revisions[c.id]?.nextDate)
-    .sort((a, b) => state.revisions[a.id].nextDate.localeCompare(state.revisions[b.id].nextDate));
+    .map((c) => {
+      const rev = state.revisions[c.id];
+      const ret = computeRetrievability(rev);
+      const { accuracy, openErrors } = getChapterAccuracyAndErrors(c.id);
+      return { ch: c, rev, ret, accuracy, openErrors, overdue: rev.nextDate < tk };
+    })
+    .sort((a, b) => (a.ret - b.ret) || a.rev.nextDate.localeCompare(b.rev.nextDate));
+
   const openMistakes = state.mistakes.filter((m) => m.status !== 'resolved');
   const randomMissed = openMistakes.length ? openMistakes[Math.floor(Math.random() * openMistakes.length)] : null;
 
@@ -1459,21 +1856,37 @@ function renderRevisionTab(el) {
 
         <div class="panel">
           <div class="panel-header">
-            <h2>Spaced Revision Schedule</h2>
+            <div>
+              <h2>FSRS / SM-2 Spaced Revision</h2>
+              <div class="small muted">Ordered by forgetting risk (retrievability, accuracy, errors & prep end date).</div>
+            </div>
             <div class="row">
               <button type="button" class="btn btn-secondary btn-sm" id="nightRecallBtn">5-Min Night Recall</button>
-              <button type="button" class="btn btn-sm" id="autoSchedActiveBtn">+ Auto-Schedule Active</button>
+              <button type="button" class="btn btn-sm" id="autoSchedActiveBtn">+ FSRS Schedule Active</button>
             </div>
           </div>
-          ${scheduled.length ? scheduled.map((c) => {
-            const rev = state.revisions[c.id], overdue = rev.nextDate < tk;
+
+          ${scheduled.length ? scheduled.map(({ ch, rev, ret, accuracy, openErrors, overdue }) => {
+            const riskCls = ret < 75 || overdue || openErrors >= 3 ? 'bleed' : 'sky-soft';
             return `
-              <div class="row space-between" style="padding:10px 12px;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;margin-bottom:8px">
-                <div><strong>${esc(c.name)}</strong> <span class="badge ${overdue ? 'bleed' : 'green-soft'}">${overdue ? 'Overdue: ' + rev.nextDate : rev.nextDate}</span></div>
-                <button type="button" class="btn btn-sm" data-rev-done="${c.id}">Revised (+15 Elo)</button>
+              <div class="stat-card mb-1">
+                <div class="row space-between">
+                  <div>
+                    <strong>${esc(ch.name)}</strong>
+                    <span class="badge ${riskCls}">${overdue ? 'Overdue: ' + rev.nextDate : rev.nextDate}</span>
+                    <span class="badge ${ret < 80 ? 'bleed' : 'sky-soft'} mono">Recall ${ret}%</span>
+                    <div class="small muted mt-1">Stability: ${rev.stability || 3}d · Diff: ${rev.difficulty || 5}/10 · Acc: ${accuracy}% · Errors: ${openErrors}</div>
+                  </div>
+                  <div class="row" style="gap:5px">
+                    <button type="button" class="btn btn-bleed btn-sm" data-fsrs-ch="${ch.id}" data-fsrs-rate="1">Again</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-fsrs-ch="${ch.id}" data-fsrs-rate="2">Hard</button>
+                    <button type="button" class="btn btn-sm" data-fsrs-ch="${ch.id}" data-fsrs-rate="3">Good</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-fsrs-ch="${ch.id}" data-fsrs-rate="4">Easy</button>
+                  </div>
+                </div>
               </div>
             `;
-          }).join('') : '<p class="small muted">No revisions scheduled yet.</p>'}
+          }).join('') : '<p class="small muted">No chapters scheduled yet. Click "+ FSRS Schedule Active" or finish Step 7 in Active Chapter.</p>'}
         </div>
 
         <div class="panel">
@@ -1488,38 +1901,53 @@ function renderRevisionTab(el) {
       </div>
 
       <div class="panel">
-        <h3>Revision Stats</h3>
-        <div class="stat-card mt-1 mb-1"><div class="label">Scheduled</div><div class="val">${scheduled.length}</div></div>
-        <div class="stat-card"><div class="label">Open Mistakes</div><div class="val" style="color:${openMistakes.length ? 'var(--bleed-text)' : 'var(--green)'}">${openMistakes.length}</div></div>
+        <h3>FSRS Revision Stats</h3>
+        <div class="stat-card mt-1 mb-1"><div class="label">Scheduled Chapters</div><div class="val">${scheduled.length}</div></div>
+        <div class="stat-card mb-1"><div class="label">High Forgetting Risk</div><div class="val" style="color:var(--bleed-text)">${scheduled.filter((x) => x.ret < 80 || x.overdue).length}</div></div>
+        <div class="stat-card"><div class="label">Open Mistakes</div><div class="val" style="color:${openMistakes.length ? 'var(--bleed-text)' : 'var(--sky)'}">${openMistakes.length}</div></div>
       </div>
     </div>
   `;
 
   el.querySelector('#nightRecallBtn').onclick = launchNightRecall;
   el.querySelector('#autoSchedActiveBtn').onclick = () => {
-    const id = state.activeChapterId, auto = calculateAutoRevisionDate(id);
-    state.revisions[id] = { nextDate: auto.dateKey, history: state.revisions[id]?.history || [] };
+    const id = state.activeChapterId;
+    const f = calculateFsrsRecommendation(id, 3);
+    state.revisions[id] = {
+      nextDate: f.dateKey, stability: f.stability, difficulty: f.difficulty,
+      reps: f.reps, lapses: f.lapses, lastReviewedAt: new Date().toISOString(),
+      history: state.revisions[id]?.history || []
+    };
     playSound('tick'); commitState(); renderRevisionTab(el);
+    showToast(`FSRS scheduled ${getChapter(id).name} in ${f.days}d (${f.dateKey}).`);
   };
-  el.querySelectorAll('[data-rev-done]').forEach((b) => {
+  el.querySelectorAll('[data-fsrs-ch]').forEach((b) => {
     b.onclick = () => {
-      const id = b.dataset.revDone, rev = state.revisions[id];
-      rev.history = rev.history || []; rev.history.push({ at: new Date().toISOString() });
-      rev.nextDate = addDaysKey([4, 7, 14, 21][Math.min(rev.history.length - 1, 3)]);
-      awardPerformance(15, 15, `Revised ${getChapter(id).name}`, b);
-      logActivity('revision', `Revised ${getChapter(id).name}`, id);
+      const id = b.dataset.fsrsCh;
+      const rate = Number(b.dataset.fsrsRate || 3);
+      const f = calculateFsrsRecommendation(id, rate);
+      const prevHist = state.revisions[id]?.history || [];
+      prevHist.push({ id: uid('rh'), rating: rate, nextDays: f.days, ts: new Date().toISOString() });
+      state.revisions[id] = {
+        nextDate: f.dateKey, stability: f.stability, difficulty: f.difficulty,
+        reps: f.reps, lapses: f.lapses, lastReviewedAt: new Date().toISOString(),
+        history: prevHist
+      };
+      const eloReward = rate === 1 ? 4 : rate === 2 ? 10 : rate === 3 ? 15 : 18;
+      awardPerformance(eloReward, 15, `FSRS Revised ${getChapter(id).name} (Next: ${f.days}d)`, b);
+      logActivity('revision', `FSRS Revision: ${getChapter(id).name}`, id);
       commitState(); renderRevisionTab(el);
     };
   });
   el.querySelectorAll('[data-fix-m]').forEach((b) => {
     b.onclick = () => {
       const m = state.mistakes.find((x) => x.id === b.dataset.fixM);
-      if (m) { m.status = 'resolved'; awardPerformance(5, 5, 'Mistake resolved', b); logActivity('revision', `Resolved mistake Q${m.qNum}`, m.chapterId); commitState(); renderRevisionTab(el); }
+      if (m) { m.status = 'resolved'; m.updatedAt = new Date().toISOString(); awardPerformance(5, 5, 'Mistake resolved', b); logActivity('revision', `Resolved mistake Q${m.qNum}`, m.chapterId); commitState(); renderRevisionTab(el); }
     };
   });
 }
 
-// ================= 6. LIVE MOCK TEST ARENA (Auto Exam Pattern + Side "Edit Pattern" Modal) =================
+// ================= 6. LIVE MOCK TEST ARENA (Auto Pattern + Custom Pattern Modal WITH Batch Size) =================
 function stopMockTimer() { clearInterval(mockTimerInterval); mockTimerInterval = null; }
 
 function openExamPatternModal(onSaved = null) {
@@ -1533,7 +1961,7 @@ function openExamPatternModal(onSaved = null) {
   body.innerHTML = `
     <div class="panel-header">
       <div>
-        <h3>Custom Exam & Mock Pattern</h3>
+        <h3>Custom Exam, Mock & Practice Pattern</h3>
         <div class="small muted">${esc(state.profile.examName)} · Applies automatically to Mock Tests & Practice</div>
       </div>
       <button type="button" class="btn btn-secondary btn-sm" id="closePatBtn">✕</button>
@@ -1546,8 +1974,13 @@ function openExamPatternModal(onSaved = null) {
     </div>
 
     <div class="grid-2 mb-2">
-      <label class="field">Duration (minutes)<input type="number" id="patDur" min="5" max="420" value="${pat.durationMin}" /></label>
-      <label class="field">Total Questions<input type="number" id="patTotalQ" min="1" max="400" value="${pat.totalQ}" /></label>
+      <label class="field">Mock Duration (minutes)<input type="number" id="patDur" min="5" max="420" value="${pat.durationMin}" /></label>
+      <label class="field">Mock Total Questions<input type="number" id="patTotalQ" min="1" max="400" value="${pat.totalQ}" /></label>
+    </div>
+
+    <div class="grid-2 mb-2">
+      <label class="field">Practice Batch Size (Default Qs)<input type="number" id="patBatchSize" min="5" max="150" value="${state.settings.defaultBatchSize || 15}" /></label>
+      <label class="field">Practice Pace Target (Sec / Q)<input type="number" id="patPaceSec" min="20" max="600" value="${state.settings.defaultCountdownSec || 144}" /></label>
     </div>
 
     <div class="mb-2">
@@ -1591,6 +2024,9 @@ function openExamPatternModal(onSaved = null) {
     const neg = Number(body.querySelector('#patNeg').value);
     const unatt = Number(body.querySelector('#patUnatt').value || 0);
     const durationMin = Math.max(5, Number(body.querySelector('#patDur').value) || 180);
+    state.settings.defaultBatchSize = Math.max(5, Math.min(150, Number(body.querySelector('#patBatchSize').value) || 15));
+    state.settings.defaultCountdownSec = Math.max(20, Math.min(600, Number(body.querySelector('#patPaceSec').value) || 144));
+
     const perSubjectQ = {};
     let sumQ = 0;
     subjects.forEach((s, idx) => {
@@ -1605,16 +2041,12 @@ function openExamPatternModal(onSaved = null) {
       pos: Number.isFinite(pos) ? pos : 4,
       neg: Number.isFinite(neg) ? neg : -1,
       unattempted: Number.isFinite(unatt) ? unatt : 0,
-      durationMin,
-      totalQ,
-      subjectOrder,
-      perSubjectQ,
-      isCustom: true
+      durationMin, totalQ, subjectOrder, perSubjectQ, isCustom: true
     };
     playSound('tick');
     commitState();
     modal.hidden = true;
-    showToast('Custom exam pattern saved.');
+    showToast('Exam & practice pattern saved.');
     onSaved?.();
   };
 }
@@ -1635,7 +2067,7 @@ function renderMockTests(el) {
       <div class="workspace-grid">
         <div class="panel">
           <div class="panel-header">
-            <div><span class="badge green">LIVE MOCK ARENA</span><h2 class="mt-1">${esc(m.name)} — Q${totalDone + 1}</h2></div>
+            <div><span class="badge sky">LIVE MOCK ARENA</span><h2 class="mt-1">${esc(m.name)} — Q${totalDone + 1}</h2></div>
             <div class="row">
               <button type="button" class="btn btn-secondary btn-sm" id="mockPauseBtn">${mockPaused ? 'Resume' : 'Pause'}</button>
               <button type="button" class="btn btn-bleed btn-sm" id="mockSubmitBtn">Submit Mock</button>
@@ -1696,11 +2128,9 @@ function renderMockTests(el) {
         timeMin, dateIso: new Date().toISOString()
       });
       let eloGain = Math.max(10, Math.round((Math.max(0, score) / Math.max(1, maxMarks)) * 90));
-      if (state.activeBoosters?.mock2x) {
-        eloGain *= 2;
-        state.activeBoosters.mock2x = false;
-      }
-      const coinGain = 25 + Math.max(0, Math.round(score / 10));
+      if (state.activeBoosters?.mock2x) { eloGain *= 2; state.activeBoosters.mock2x = false; }
+      let coinGain = 25 + Math.max(0, Math.round(score / 10));
+      if (state.activeBoosters?.mockCoin2x) { coinGain *= 2; state.activeBoosters.mockCoin2x = false; }
       awardPerformance(eloGain, coinGain, `Mock Submitted: ${score}/${maxMarks}`, null, true, null, true);
       logActivity('mock', `${activeMock.name}: ${score}/${maxMarks}`);
       activeMock = null;
@@ -1720,20 +2150,19 @@ function renderMockTests(el) {
         <div class="panel">
           <div class="panel-header">
             <div><h2>Live Mock Test Arena — ${esc(state.profile.examName)}</h2></div>
-            ${best !== null ? `<span class="badge green-soft">Best: ${best}</span>` : ''}
+            ${best !== null ? `<span class="badge sky-soft">Best: ${best}</span>` : ''}
           </div>
 
-          <!-- Active Exam Pattern Display with Side Edit Option (Zero Cluttered Dropdowns) -->
           <div class="pattern-summary-bar">
             <div>
               <div class="row" style="gap:7px">
                 <strong>${esc(state.profile.examName)} Pattern</strong>
-                <span class="badge green-soft mono">+${pat.pos} / ${pat.neg} / ${pat.unattempted || 0}</span>
+                <span class="badge sky-soft mono">+${pat.pos} / ${pat.neg} / ${pat.unattempted || 0}</span>
                 <span class="badge mono">${pat.totalQ} Qs · ${pat.durationMin}m</span>
                 ${pat.isCustom ? '<span class="badge">Custom</span>' : ''}
               </div>
               <div class="small muted mt-1">${esc(subjSummary)}</div>
-              <div class="small muted">Order: ${esc(pat.subjectOrder || subjects.join(' → '))}</div>
+              <div class="small muted">Order: ${esc(pat.subjectOrder || subjects.join(' → '))} · Practice Batch: ${state.settings.defaultBatchSize || 15} Qs</div>
             </div>
             <button type="button" class="btn btn-secondary btn-sm" id="editPatternSideBtn">Edit Pattern</button>
           </div>
@@ -1750,7 +2179,7 @@ function renderMockTests(el) {
             <div class="table-wrap mt-1">
               <table>
                 <thead><tr><th>Test</th><th>Order</th><th>Score</th><th>Bleed</th></tr></thead>
-                <tbody>${mocks.map((m) => `<tr><td><strong>${esc(m.name)}</strong></td><td class="small">${esc(m.subjectOrder)}</td><td class="mono"><strong>${m.score}/${m.maxMarks || 300}</strong></td><td><span class="badge ${m.incorrect > 0 ? 'bleed' : 'green-soft'}">-${Math.round(Math.abs(m.incorrect * m.neg) * 100) / 100}</span></td></tr>`).join('')}</tbody>
+                <tbody>${mocks.map((m) => `<tr><td><strong>${esc(m.name)}</strong></td><td class="small">${esc(m.subjectOrder)}</td><td class="mono"><strong>${m.score}/${m.maxMarks || 300}</strong></td><td><span class="badge ${m.incorrect > 0 ? 'bleed' : 'sky-soft'}">-${Math.round(Math.abs(m.incorrect * m.neg) * 100) / 100}</span></td></tr>`).join('')}</tbody>
               </table>
             </div>
           ` : '<p class="small muted mt-1">No mock tests completed yet.</p>'}
@@ -1760,8 +2189,8 @@ function renderMockTests(el) {
       <div class="panel">
         <div class="panel-header"><h3>Mock Stats</h3></div>
         <div class="stat-card mb-1"><div class="label">Tests Completed</div><div class="val">${mocks.length}</div></div>
-        <div class="stat-card mb-1"><div class="label">Personal Best</div><div class="val" style="color:var(--green)">${best ?? '—'}</div></div>
-        <div class="stat-card"><div class="label">Marking Scheme</div><div class="mono small mt-1" style="color:var(--green)">+${pat.pos} Correct · ${pat.neg} Wrong</div><div class="sub">${pat.totalQ} Qs · ${pat.durationMin} min</div></div>
+        <div class="stat-card mb-1"><div class="label">Personal Best</div><div class="val" style="color:var(--sky)">${best ?? '—'}</div></div>
+        <div class="stat-card"><div class="label">Marking Scheme</div><div class="mono small mt-1" style="color:var(--sky)">+${pat.pos} Correct · ${pat.neg} Wrong</div><div class="sub">${pat.totalQ} Qs · ${pat.durationMin} min</div></div>
       </div>
     </div>
   `;
@@ -1799,27 +2228,29 @@ function renderMockTests(el) {
   };
 }
 
-// ================= 7. STANDALONE FOCUS TIMER =================
+// ================= 7. STANDALONE FOCUS TIMER (Screen-Off Resilient + Wake Lock) =================
 function renderFocusTimer(el) {
   const brk = getStudyTimeBreakdown();
+  const liveSec = getFocusLiveSec();
   el.innerHTML = `
     <div class="workspace-grid">
       <div class="panel" style="text-align:center">
-        <span class="badge green-soft">Standalone Focus Timer</span>
+        <span class="badge sky-soft">Screen-Off Resilient Focus Timer</span>
         <h2 class="mt-1">Deep Focus Session</h2>
-        <div id="focusTimerDisp" class="timer-display">${fmtTime(focusElapsedSec)}</div>
+        <div id="focusTimerDisp" class="timer-display">${fmtTime(liveSec)}</div>
+        <div class="small muted mb-2">Tracks exact wall-clock time even if your phone or PC screen turns off.</div>
         <div class="row mb-2" style="justify-content:center">
           <input type="text" id="focusLabelIn" value="${esc(focusLabel)}" style="max-width:280px" />
         </div>
         <div class="row" style="justify-content:center">
           <button type="button" class="btn btn-lg ${focusRunning ? 'btn-bleed' : ''}" id="toggleFocusBtn">${focusRunning ? 'Pause' : 'Start Focus'}</button>
-          <button type="button" class="btn btn-secondary btn-lg" id="saveFocusBtn" ${focusElapsedSec < 10 ? 'disabled' : ''}>Log Session</button>
+          <button type="button" class="btn btn-secondary btn-lg" id="saveFocusBtn" ${liveSec < 10 ? 'disabled' : ''}>Log Session</button>
         </div>
       </div>
 
       <div class="panel">
         <div class="panel-header"><h3>Studied Hours</h3><button type="button" class="btn btn-secondary btn-sm" id="goHoursLbBtn">Hours Rank →</button></div>
-        <div class="stat-card mb-1"><div class="label">Combined Total</div><div class="val" style="color:var(--green)">${fmtHrs(brk.totalSec)}</div></div>
+        <div class="stat-card mb-1"><div class="label">Combined Total</div><div class="val" style="color:var(--sky)">${fmtHrs(brk.totalSec)}</div></div>
         <div class="stat-card mb-1"><div class="label">Lectures</div><div class="val" style="font-size:17px">${fmtHrs(brk.lecSec)}</div></div>
         <div class="stat-card mb-1"><div class="label">Question Practice</div><div class="val" style="font-size:17px">${fmtHrs(brk.pracSec)}</div></div>
         <div class="stat-card mb-1"><div class="label">Mock Tests</div><div class="val" style="font-size:17px">${fmtHrs(brk.mockSec)}</div></div>
@@ -1827,39 +2258,53 @@ function renderFocusTimer(el) {
       </div>
     </div>
   `;
-  el.querySelector('#focusLabelIn').oninput = (e) => { focusLabel = e.target.value; };
+  el.querySelector('#focusLabelIn').oninput = (e) => {
+    focusLabel = e.target.value;
+    if (focusRunning || focusBaseSec > 0) {
+      saveFocusRuntime({ running: focusRunning, baseSec: focusBaseSec, startMs: focusRunStartMs, awardedBlocks: focusAwardedBlocks, label: focusLabel });
+    }
+  };
   el.querySelector('#goHoursLbBtn').onclick = () => { lbMetric = 'hours'; setView('leagues'); };
   el.querySelector('#toggleFocusBtn').onclick = () => {
     playSound('click');
-    if (focusRunning) { clearInterval(focusInterval); focusRunning = false; renderFocusTimer(el); }
-    else {
+    if (focusRunning) {
+      focusBaseSec = getFocusLiveSec();
+      focusRunStartMs = 0;
+      focusRunning = false;
+      clearInterval(focusInterval); focusInterval = null;
+      releaseScreenWakeLock();
+      saveFocusRuntime({ running: false, baseSec: focusBaseSec, startMs: 0, awardedBlocks: focusAwardedBlocks, label: focusLabel });
+      renderFocusTimer(el);
+    } else {
       focusRunning = true;
-      focusInterval = setInterval(() => {
-        focusElapsedSec++;
-        focusAccumSec++;
-        if (focusAccumSec >= 300) {
-          focusAccumSec -= 300;
-          awardPerformance(1, 2, '5m Deep Focus');
-        }
-        const d = document.getElementById('focusTimerDisp'); if (d) d.textContent = fmtTime(focusElapsedSec);
-        const sb = document.getElementById('saveFocusBtn'); if (sb && focusElapsedSec >= 10) sb.disabled = false;
-      }, 1000);
+      focusRunStartMs = Date.now();
+      saveFocusRuntime({ running: true, baseSec: focusBaseSec, startMs: focusRunStartMs, awardedBlocks: focusAwardedBlocks, label: focusLabel });
+      requestScreenWakeLock();
+      clearInterval(focusInterval);
+      focusInterval = setInterval(syncFocusElapsedTicks, 1000);
       renderFocusTimer(el);
     }
   };
   el.querySelector('#saveFocusBtn').onclick = (e) => {
-    clearInterval(focusInterval); focusRunning = false;
-    const mins = Math.max(1, Math.round(focusElapsedSec / 60));
-    state.focusSessions.push({ id: uid('foc'), sec: focusElapsedSec, label: focusLabel, ts: new Date().toISOString() });
-    const bonusBlocks = Math.floor(mins / 5);
-    if (bonusBlocks > 0) awardPerformance(bonusBlocks, bonusBlocks * 2, `Logged ${mins}m Focus`, e.currentTarget, true, null, true);
-    else showToast(`Logged ${mins}m Focus session.`);
+    const finalSec = getFocusLiveSec();
+    clearInterval(focusInterval); focusInterval = null; focusRunning = false;
+    releaseScreenWakeLock();
+    const mins = Math.max(1, Math.round(finalSec / 60));
+    state.focusSessions.push({ id: uid('foc'), sec: finalSec, label: focusLabel, ts: new Date().toISOString() });
+    const unrewardedBlocks = Math.max(0, Math.floor(finalSec / 300) - focusAwardedBlocks);
+    if (unrewardedBlocks > 0) {
+      awardPerformance(unrewardedBlocks, unrewardedBlocks * 2, `Logged ${mins}m Focus`, e.currentTarget, true, null, true);
+    } else {
+      awardPerformance(0, 5, `Logged ${mins}m Focus`, e.currentTarget, false, null, true, mins * 2);
+    }
     logActivity('focus', `Focus Timer: ${mins}m (${focusLabel})`);
-    focusElapsedSec = 0; focusAccumSec = 0; commitState(); renderFocusTimer(el);
+    focusBaseSec = 0; focusRunStartMs = 0; focusAwardedBlocks = 0;
+    saveFocusRuntime(null);
+    commitState(); renderFocusTimer(el);
   };
 }
 
-// ================= 8. LEAGUES & LEADERBOARD (Left: Leaderboard | Right: Vertical 30-Tier Sequence) =================
+// ================= 8. LEAGUES & LEADERBOARD (Left: Leaderboard | Right: Vertical 30-Tier Sequence up to 15,000+ Elo) =================
 function renderLeagues(el) {
   refreshOnlineLeaderboard();
   const lb = getCombinedLeaderboard();
@@ -1873,24 +2318,23 @@ function renderLeagues(el) {
   if (meIdx > 0) {
     const ahead = lb[meIdx - 1];
     const diffText = lbMetric === 'elo'
-      ? `${Math.max(1, ahead.elo - state.xp)} Elo to overtake`
+      ? `${Math.max(1, ahead.elo - state.xp).toLocaleString()} Elo to overtake`
       : `${fmtHrs(Math.max(60, ahead.studySec - getStudyTimeBreakdown().totalSec))} to overtake`;
     rivalHtml = `
       <div class="rival-duel-strip">
         <div class="small"><strong>Rank #${meIdx + 1}</strong> · Next Pacer: <strong>${esc(ahead.name)}</strong> (#${ahead.rank} · ${esc(ahead.exam)})</div>
-        <div class="mono" style="color:var(--green);font-weight:800">${diffText}</div>
+        <div class="mono" style="color:var(--sky);font-weight:800">${diffText}</div>
       </div>
     `;
   } else if (meIdx === 0) {
     rivalHtml = `
       <div class="rival-duel-strip">
         <div class="small"><strong>Rank #1</strong> — Leading your current bracket</div>
-        <div class="mono" style="color:var(--green);font-weight:800">Defend #1</div>
+        <div class="mono" style="color:var(--sky);font-weight:800">Defend #1</div>
       </div>
     `;
   }
 
-  // Build vertical single-column 30-tier sequence grouped cleanly (Iron 1 -> Iron 2 -> Iron 3 -> ... -> Legend 3)
   let lastGroup = '';
   const ladderHtml = LEAGUES.map((l) => {
     const unlocked = state.xp >= l.minElo;
@@ -1914,7 +2358,6 @@ function renderLeagues(el) {
 
   el.innerHTML = `
     <div class="leagues-split">
-      <!-- LEFT SIDE: Leaderboard & Rival Duel -->
       <div class="panel">
         <div class="panel-header">
           <div class="row" style="gap:14px">
@@ -1931,7 +2374,6 @@ function renderLeagues(el) {
         </div>
 
         <div class="progress-bar mb-2"><span style="width:${myLeague.pct}%"></span></div>
-
         ${rivalHtml}
 
         <div class="row space-between mb-2">
@@ -1949,7 +2391,7 @@ function renderLeagues(el) {
           </div>
         </div>
 
-        <div class="small muted mb-1">Click any row to inspect profile.</div>
+        <div class="small muted mb-1">Click any user or AI Pacer to inspect their Profile & Statistics.</div>
 
         ${rows.map((r) => {
           const lg = getLeagueInfo(r.elo);
@@ -1960,36 +2402,31 @@ function renderLeagues(el) {
               <div style="min-width:0">
                 <div class="row" style="gap:6px">
                   <strong>${esc(r.name)}</strong>
+                  <span class="badge sky-soft mono">Lv.${r.level || 1}</span>
                   <span class="badge ${r.isBot ? 'bot' : 'user'}">${r.isBot ? 'AI PACER' : 'USER'}</span>
                   <span class="badge">${esc(r.exam)}</span>
                 </div>
                 <div class="small muted">${esc(lg.name)} · ${esc(r.district)}, ${esc(r.state)}</div>
               </div>
-              <div class="mono" style="color:var(--green);font-weight:800">${lbMetric === 'elo' ? `${r.elo.toLocaleString()} Elo` : fmtHrs(r.studySec)}</div>
+              <div class="mono" style="color:var(--sky);font-weight:800">${lbMetric === 'elo' ? `${r.elo.toLocaleString()} Elo` : fmtHrs(r.studySec)}</div>
               <div class="mono small muted lb-sub-col">${lbMetric === 'elo' ? fmtHrs(r.studySec) : `${r.elo.toLocaleString()} Elo`}</div>
             </div>
           `;
         }).join('')}
       </div>
 
-      <!-- RIGHT SIDE: Vertical 30-Tier League Sequence -->
       <div class="panel league-ladder-panel">
         <div class="panel-header">
-          <h3>League Tiers</h3>
-          <span class="badge green-soft mono">${myLeague.idx + 1} / ${LEAGUES.length}</span>
+          <h3>League Tiers (15K)</h3>
+          <span class="badge sky-soft mono">${myLeague.idx + 1} / ${LEAGUES.length}</span>
         </div>
-        <div class="league-ladder-list" id="leagueLadderList">
-          ${ladderHtml}
-        </div>
+        <div class="league-ladder-list" id="leagueLadderList">${ladderHtml}</div>
       </div>
     </div>
   `;
 
-  // Auto-center current rank inside vertical ladder list
   const curRow = el.querySelector('#currentLeagueLadderRow');
-  if (curRow) {
-    setTimeout(() => { curRow.scrollIntoView({ block: 'center', behavior: 'instant' }); }, 0);
-  }
+  if (curRow) setTimeout(() => { curRow.scrollIntoView({ block: 'center', behavior: 'instant' }); }, 0);
 
   el.querySelector('#lbEloBtn').onclick = () => { playSound('click'); lbMetric = 'elo'; renderLeagues(el); };
   el.querySelector('#lbHrsBtn').onclick = () => { playSound('click'); lbMetric = 'hours'; renderLeagues(el); };
@@ -2000,23 +2437,23 @@ function renderLeagues(el) {
     rowEl.onclick = () => {
       playSound('click');
       const id = rowEl.dataset.inspectId;
-      if (id === 'me') return openProfileShowcase({ isMe: true });
+      if (id === 'me') return openProfileShowcase({ isMe: true, rankNum: meIdx >= 0 ? meIdx + 1 : null });
       const target = lb.find((x) => x.id === id);
-      if (target) openProfileShowcase({ isMe: false, target });
+      if (target) openProfileShowcase({ isMe: false, target, rankNum: target.rank });
     };
   });
 }
 
-// ================= 9. ARRANGED 50-ITEM REAL STORE =================
+// ================= 9. EXPANDED 76-ITEM REAL STORE =================
 function renderStore(el) {
   const items = STORE_ITEMS.filter((x) => x.cat === activeStoreCat).sort((a, b) => a.price - b.price);
 
   el.innerHTML = `
     <div class="panel">
       <div class="panel-header">
-        <div><h2>SOPAN Store (50 Items)</h2><div class="small muted">Every item applies live to your Profile, Audio, or Study Rewards.</div></div>
+        <div><h2>SOPAN Store (${STORE_ITEMS.length} Items)</h2><div class="small muted">Every item applies live to your Profile, Audio, Levels, or Study Rewards.</div></div>
         <div class="row">
-          <span class="badge green-soft mono" style="font-size:13px">${state.coins} Coins</span>
+          <span class="badge sky-soft mono" style="font-size:13px">${state.coins.toLocaleString()} Coins</span>
           <button type="button" class="btn btn-sm" id="earnCoinsBtn">Earn Coins →</button>
         </div>
       </div>
@@ -2038,8 +2475,8 @@ function renderStore(el) {
           let previewHtml = '';
           if (item.cat === 'Banners') previewHtml = `<div class="store-preview banner-${esc(item.val)}"><span class="small">${esc(item.name)}</span></div>`;
           else if (item.cat === 'Frames') previewHtml = `<div class="store-preview"><div class="avatar-ring frame-${esc(item.val)}" style="width:36px;height:36px">${SILHOUETTE_SVG}</div></div>`;
-          else if (item.cat === 'Crests') previewHtml = `<div class="store-preview" style="color:var(--green);font-size:18px">${esc(item.code)} · ${esc(item.name.split(' ')[0])}</div>`;
-          else if (item.cat === 'Boosters') previewHtml = `<div class="store-preview" style="color:var(--green);font-size:13px">${esc(item.tier.toUpperCase())}</div>`;
+          else if (item.cat === 'Crests') previewHtml = `<div class="store-preview" style="color:var(--sky);font-size:18px">${esc(item.code)} · ${esc(item.name.split(' ')[0])}</div>`;
+          else if (item.cat === 'Boosters') previewHtml = `<div class="store-preview" style="color:var(--sky);font-size:13px">${esc(item.tier.toUpperCase())}</div>`;
           else previewHtml = `<div class="store-preview" style="font-size:13px">${esc(item.val)}</div>`;
 
           return `
@@ -2074,16 +2511,24 @@ function renderStore(el) {
         if (item.cat === 'Boosters') {
           if (item.val === 'elo-15x') state.activeBoosters.elo15x = true;
           else if (item.val === 'coin-2x') state.activeBoosters.coin2x = true;
+          else if (item.val === 'lvlxp-2x') state.activeBoosters.lvlXp2x = true;
           else if (item.val === 'dual-surge') { state.activeBoosters.elo15x = true; state.activeBoosters.coin2x = true; }
+          else if (item.val === 'triple-boost') { state.activeBoosters.elo15x = true; state.activeBoosters.coin2x = true; state.activeBoosters.lvlXp2x = true; }
           else if (item.val === 'bounty-double') state.activeBoosters.bountyDouble = true;
           else if (item.val === 'elo-overdrive') state.activeBoosters.mock2x = true;
+          else if (item.val === 'mock-coin-2x') state.activeBoosters.mockCoin2x = true;
+          else if (item.val === 'lvlxp-pack-s') awardPerformance(0, 0, 'XP Capsule Opened', btn, true, null, false, 120);
+          else if (item.val === 'lvlxp-pack-m') awardPerformance(0, 0, 'XP Vault Opened', btn, true, null, false, 320);
+          else if (item.val === 'lvlxp-pack-l') awardPerformance(0, 0, 'Master XP Core Opened', btn, true, null, false, 750);
           else if (item.val === 'bounty-reroll') {
             const tk = todayKey();
             const shuffled = [...BOUNTY_POOL].sort(() => Math.random() - 0.5).slice(0, 2);
             state.bounties[tk] = shuffled.map((b) => ({ ...b, claimed: false }));
           }
-          celebrate(`${item.name} Active`, btn, true, 'coin');
-          showToast(`${item.name} activated.`);
+          if (!item.val.startsWith('lvlxp-pack-')) {
+            celebrate(`${item.name} Active`, btn, true, 'coin');
+            showToast(`${item.name} activated.`);
+          }
         } else {
           state.store.owned.push(item.id);
           celebrate('Unlocked', btn, true, 'coin');
@@ -2142,9 +2587,9 @@ function renderOverallStats(el) {
 
   el.innerHTML = `
     <div class="panel">
-      <div class="panel-header"><h2>Overall Performance Statistics</h2><span class="badge green-soft">${doneCh} / ${activeChapters.length} Chapters Cleared</span></div>
+      <div class="panel-header"><h2>Overall Performance Statistics</h2><span class="badge sky-soft">${doneCh} / ${activeChapters.length} Chapters Cleared</span></div>
       <div class="grid-4 mb-2">
-        <div class="stat-card"><div class="label">Total Study Time</div><div class="val" style="color:var(--green)">${fmtHrs(brk.totalSec)}</div></div>
+        <div class="stat-card"><div class="label">Total Study Time</div><div class="val" style="color:var(--sky)">${fmtHrs(brk.totalSec)}</div></div>
         <div class="stat-card"><div class="label">Total Questions</div><div class="val">${allQ.length}</div><div class="sub">${c}C · ${inc}W</div></div>
         <div class="stat-card"><div class="label">Overall Accuracy</div><div class="val">${(c + inc) ? acc + '%' : '—'}</div></div>
         <div class="stat-card"><div class="label">Negative Bleed</div><div class="val" style="color:var(--bleed-text)">-${inc}</div></div>
@@ -2166,7 +2611,7 @@ function renderOverallStats(el) {
         <div class="mt-2">
           <div class="small muted mb-1">Mock Subject-Order Averages:</div>
           <div class="row" style="gap:8px">
-            ${Object.entries(orderStats).map(([ord, st]) => `<span class="badge green-soft">${esc(ord)}: ${Math.round(st.total / st.count)} avg (${st.count})</span>`).join('')}
+            ${Object.entries(orderStats).map(([ord, st]) => `<span class="badge sky-soft">${esc(ord)}: ${Math.round(st.total / st.count)} avg (${st.count})</span>`).join('')}
           </div>
         </div>
       ` : ''}
@@ -2196,7 +2641,7 @@ function renderOverallStats(el) {
                 <tr>
                   <td><strong>${esc(ch.name)}</strong><div class="small muted">${esc(ch.subject)}</div></td>
                   <td><span class="badge">${esc(ch.priority)}</span></td>
-                  <td class="mono">${st.completed ? '<span style="color:var(--green)">Done</span>' : `${st.steps.filter(Boolean).length}/7`}</td>
+                  <td class="mono">${st.completed ? '<span style="color:var(--sky)">Done</span>' : `${st.steps.filter(Boolean).length}/7`}</td>
                   <td class="mono">${lecPct}%</td>
                   <td class="mono">${qs.length}</td>
                   <td class="mono">${chAcc}</td>
@@ -2215,41 +2660,56 @@ function renderOverallStats(el) {
   });
 }
 
-// ================= 11. DEDICATED SETTINGS, BACKUP, REPORT BUG, ABOUT & DANGER ZONE =================
+// ================= 11. SETTINGS (Smart Synced Button, Local/Cloud Reset & Undo, Permanently Delete Account, About AFTER Delete) =================
 function renderSettings(el) {
   const user = syncManager.user;
   const cd = getCountdownInfo();
+  const isSynced = syncManager.status === 'synced';
 
   el.innerHTML = `
     <div class="panel">
-      <div class="panel-header"><h2>Settings & Preferences</h2><span class="badge green-soft">SOPAN v10.1</span></div>
+      <div class="panel-header"><h2>Settings & Preferences</h2><span class="badge sky-soft">SOPAN v12</span></div>
 
       <div class="grid-2 mb-2">
         <div class="stat-card">
-          <div class="label">Google Account & Cloud Sync</div>
+          <div class="label">Google Account & 3-Way Cloud Sync</div>
           <div style="font-weight:750;margin:6px 0">${user ? esc(user.email) : 'Not signed in (Local Mode)'}</div>
           <div class="small muted mb-2">
             ${user
-              ? `Cloud Status: <strong>${esc(syncManager.status)}</strong>${syncManager.lastError ? ` — ${esc(syncManager.lastError)}` : ''}`
-              : 'Sign in with Google to back up your progress and appear on the live leaderboard.'}
+              ? (syncManager.lastError && syncManager.status === 'failed'
+                  ? `Sync issue: ${esc(syncManager.lastError)}`
+                  : 'Automatic 3-way sync preserves work across phone & laptop.')
+              : 'Sign in with Google to back up progress and sync across devices.'}
           </div>
           <div class="row">
             ${user
-              ? `<button type="button" class="btn btn-sm" id="setSyncNowBtn">Sync Now</button>
+              ? `<button type="button" class="btn btn-sm ${isSynced ? 'btn-secondary' : ''}" id="setSyncNowBtn" ${isSynced ? 'disabled' : ''}>${isSynced ? 'Synced ✓' : 'Sync Now'}</button>
                  <button type="button" class="btn btn-secondary btn-sm" id="setSignOutBtn">Sign Out</button>`
               : `<button type="button" class="btn btn-sm" id="setGoogleLoginBtn">Sign in by Google</button>`}
           </div>
         </div>
 
         <div class="stat-card">
-          <div class="label">Exam & Preparation Dates</div>
+          <div class="label">Exam, Profile & Batch Settings</div>
           <div style="font-weight:750;margin:6px 0">${esc(state.profile.examName)} · ${esc(state.profile.stageLabel || '')}</div>
-          <div class="small muted mb-2">Prep End: <strong>${esc(cd.prepStr)}</strong> (${cd.prepDays}d) · Exam Date: <strong>${esc(cd.examStr)}</strong> (${cd.examDays}d)</div>
-          <div class="row" style="gap:7px"><button type="button" class="btn btn-secondary btn-sm" id="setEditProfBtn">Edit Profile & Dates</button><button type="button" class="btn btn-sm" id="setEditPatBtn">Edit Mock & Marking Pattern</button></div>
+          <div class="small muted mb-2">Prep End: <strong>${esc(cd.prepStr)}</strong> (${cd.prepDays}d) · Exam: <strong>${esc(cd.examStr)}</strong> (${cd.examDays}d)</div>
+          <div class="row" style="gap:7px">
+            <button type="button" class="btn btn-secondary btn-sm" id="setEditProfBtn">Edit Profile & Batch</button>
+            <button type="button" class="btn btn-sm" id="setEditPatBtn">Edit Mock & Marking Pattern</button>
+          </div>
         </div>
       </div>
 
-      <div class="grid-3">
+      <div class="grid-2">
+        <div class="stat-card">
+          <div class="label">Appearance Theme</div>
+          <div style="font-weight:700;margin:5px 0">${state.settings.theme === 'dark' ? 'Midnight Sky (Dark)' : 'White & Sky Blue (Fresh)'}</div>
+          <div class="row" style="gap:6px">
+            <button type="button" class="btn btn-sm ${state.settings.theme !== 'dark' ? '' : 'btn-secondary'}" id="themeLightBtn">White & Sky Blue</button>
+            <button type="button" class="btn btn-sm ${state.settings.theme === 'dark' ? '' : 'btn-secondary'}" id="themeDarkBtn">Midnight Blue</button>
+          </div>
+        </div>
+
         <div class="stat-card">
           <div class="label">Audio & Sound Pack</div>
           <div style="font-weight:700;margin:5px 0">${esc(state.store.equippedSound)}</div>
@@ -2257,30 +2717,31 @@ function renderSettings(el) {
             ${state.settings.soundEnabled !== false ? 'Sound Effects: ON' : 'Sound Effects: MUTED'}
           </button>
         </div>
-        <label class="stat-card field">Default Practice Batch Size
-          <input type="number" id="setBatchIn" min="5" max="150" value="${state.settings.defaultBatchSize || 15}" />
-        </label>
-        <label class="stat-card field">Default Sec / Question
-          <input type="number" id="setPaceIn" min="20" max="600" value="${state.settings.defaultCountdownSec || 144}" />
-        </label>
       </div>
     </div>
 
     <div class="panel">
-      <h3>Backup, Export & Reset Data</h3>
-      <p class="small muted">Download a JSON backup of all your chapters, practice sessions, mocks, Elo, and store unlocks, or restore from a saved file.</p>
-      <div class="row mt-1">
+      <h3>Backup, Reset & Undo Data</h3>
+      <p class="small muted">Export/import your JSON backup anytime. Both Local and Cloud resets automatically save an Undo snapshot first so you can recover immediately.</p>
+      <div class="row mt-1" style="gap:8px">
         <button type="button" class="btn btn-sm" id="setExportBtn">Export Data (JSON)</button>
-        <label class="btn btn-secondary btn-sm" style="cursor:pointer">Import / Restore Data (JSON)<input type="file" id="setImportIn" accept=".json" hidden /></label>
+        <label class="btn btn-secondary btn-sm" style="cursor:pointer">Import Data (JSON)<input type="file" id="setImportIn" accept=".json" hidden /></label>
+      </div>
+      <div class="row mt-2" style="gap:8px">
         <button type="button" class="btn btn-bleed btn-sm" id="setResetLocalBtn">Reset Local Data</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="setUndoLocalBtn">↺ Undo Local Data</button>
+        ${user ? `
+          <button type="button" class="btn btn-bleed btn-sm" id="setResetCloudBtn">Reset Cloud Data</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="setUndoCloudBtn">↺ Undo Cloud Data</button>
+        ` : ''}
       </div>
     </div>
 
-    <div class="grid-2">
-      <div class="panel">
-        <h3>Report Bug / Contact</h3>
-        <p class="small muted">Send bug reports, feature requests, or exam syllabus suggestions directly to the creator.</p>
-        <label class="field mb-1">Category
+    <div class="panel">
+      <h3>Report Bug / Contact</h3>
+      <p class="small muted">Send bug reports, feature requests, or exam syllabus suggestions directly to the creator.</p>
+      <div class="grid-2 mb-1">
+        <label class="field">Category
           <select id="fbCatSel">
             <option>Report a Bug</option>
             <option>Suggestion / Idea</option>
@@ -2288,58 +2749,60 @@ function renderSettings(el) {
             <option>Contact Creator</option>
           </select>
         </label>
-        <label class="field mb-1">Message
-          <textarea id="fbMsgArea" rows="3" placeholder="Describe the issue or idea clearly..."></textarea>
-        </label>
-        <button type="button" class="btn btn-sm" id="setSendFbBtn">Send Message →</button>
-      </div>
-
-      <div class="panel about-creator-panel">
-        <div class="about-creator-content">
-          <h3>About SOPAN & Privacy</h3>
-          <p class="small mt-1"><strong>SOPAN</strong> was conceived and designed by <strong>Bichitra Das (aka baDON)</strong> as a zero-cost, offline-first study performance engine built for serious exam preparation.</p>
-          <p class="small muted">Your study logs are stored locally in your browser and—when signed in with Google—synced privately to your Supabase account protected by Row Level Security. Only your display name, photo, exam, location, Elo, and studied hours appear on the public leaderboard.</p>
+        <div class="field" style="justify-content:flex-end">
+          <button type="button" class="btn btn-sm" id="setSendFbBtn">Send Message →</button>
         </div>
       </div>
+      <label class="field">Message
+        <textarea id="fbMsgArea" rows="3" placeholder="Describe the issue or idea clearly..."></textarea>
+      </label>
     </div>
 
     ${user ? `
       <div class="panel">
-        <div class="danger-zone">
-          <div class="row space-between">
-            <div>
-              <strong style="color:var(--bleed-text)">Danger Zone — Permanently Delete Account</strong>
-              <div class="small muted mt-1">Deletes your cloud profile, synced progress, and local data permanently. This cannot be undone.</div>
-            </div>
-            <button type="button" class="btn btn-bleed btn-sm" id="setDeleteAccountBtn">Delete Account</button>
+        <div class="row space-between">
+          <div>
+            <strong>Permanently Delete Account</strong>
+            <div class="small muted mt-1">Permanently removes your Google Auth login, cloud profile, synced progress, and local device data.</div>
           </div>
+          <button type="button" class="btn btn-bleed btn-sm" id="setDeleteAccountBtn">Permanently Delete Account</button>
         </div>
       </div>
     ` : ''}
+
+    <!-- About SOPAN placed strictly AFTER Permanently Delete Account -->
+    <div class="panel about-creator-panel">
+      <div class="about-creator-content">
+        <h3>About SOPAN & Privacy</h3>
+        <p class="small mt-1"><strong>SOPAN</strong> was conceived and designed by <strong>Bichitra Das (aka baDON)</strong> as a zero-cost, offline-first study performance engine built for serious exam preparation.</p>
+        <p class="small muted">Your study logs are stored locally in your browser and—when signed in with Google—synced privately to your Supabase account protected by Row Level Security. Only your display name, photo, exam, location, Level, Elo, studied hours, and public statistics appear on the leaderboard.</p>
+      </div>
+    </div>
   `;
 
   const loginBtn = el.querySelector('#setGoogleLoginBtn');
   if (loginBtn) loginBtn.onclick = () => syncManager.signInWithGoogle().catch((e) => showToast(e.message));
+
   const syncBtn = el.querySelector('#setSyncNowBtn');
-  if (syncBtn) syncBtn.onclick = () => syncManager.pushState(state);
+  if (syncBtn) syncBtn.onclick = async () => {
+    syncBtn.disabled = true;
+    syncBtn.textContent = 'Syncing...';
+    await syncManager.autoSync(state, false);
+    renderSettings(el);
+  };
+
   const outBtn = el.querySelector('#setSignOutBtn');
   if (outBtn) outBtn.onclick = async () => { await syncManager.signOut(); renderSettings(el); showToast('Signed out.'); };
 
   el.querySelector('#setEditProfBtn').onclick = () => openProfileEditor();
   el.querySelector('#setEditPatBtn').onclick = () => openExamPatternModal(() => renderSettings(el));
+  el.querySelector('#themeLightBtn').onclick = () => { state.settings.theme = 'light'; commitState(); renderSettings(el); };
+  el.querySelector('#themeDarkBtn').onclick = () => { state.settings.theme = 'dark'; commitState(); renderSettings(el); };
   el.querySelector('#setSoundToggleBtn').onclick = () => {
     state.settings.soundEnabled = state.settings.soundEnabled === false;
     syncAudioConfig();
     if (state.settings.soundEnabled) playSound('tick');
     commitState(); renderSettings(el);
-  };
-  el.querySelector('#setBatchIn').onchange = (e) => {
-    state.settings.defaultBatchSize = Math.max(5, Math.min(150, +e.target.value || 15));
-    commitState(); showToast('Default batch size saved.');
-  };
-  el.querySelector('#setPaceIn').onchange = (e) => {
-    state.settings.defaultCountdownSec = Math.max(20, Math.min(600, +e.target.value || 144));
-    commitState(); showToast('Default pace target saved.');
   };
 
   el.querySelector('#setExportBtn').onclick = () => {
@@ -2350,14 +2813,55 @@ function renderSettings(el) {
   el.querySelector('#setImportIn').onchange = async (e) => {
     const f = e.target.files?.[0]; if (!f) return;
     try {
+      await saveLocalUndoSnapshot(state);
       state = mergeWithDefaults(JSON.parse(await f.text()));
-      await commitState(); renderAll(); showToast('Backup restored successfully.');
+      await commitState(); renderAll(); showToast('Backup restored (Undo available).');
     } catch { showToast('Invalid JSON backup file.'); }
   };
-  el.querySelector('#setResetLocalBtn').onclick = () => {
-    if (!confirm('WARNING: This will erase all local progress, chapters, Elo, and Coins on this device. Export a backup first if needed.\n\nContinue with reset?')) return;
-    clearLocalState();
-    location.reload();
+
+  el.querySelector('#setResetLocalBtn').onclick = async () => {
+    if (!confirm('Reset local data on this device? An Undo snapshot will be saved automatically so you can restore it if needed.')) return;
+    await saveLocalUndoSnapshot(state);
+    const keepName = state.profile.name, keepPhoto = state.profile.avatarPhoto;
+    clearLocalState(true);
+    state = createFreshState();
+    state.profile.name = keepName; state.profile.avatarPhoto = keepPhoto; state.profile.onboarded = true;
+    await saveLocalState(state);
+    renderAll();
+    showToast('Local data reset. Use "Undo Local Data" anytime to restore.');
+  };
+
+  el.querySelector('#setUndoLocalBtn').onclick = async () => {
+    const snap = await loadLocalUndoSnapshot();
+    if (!snap) return showToast('No local undo snapshot available.');
+    state = mergeWithDefaults(snap);
+    await commitState();
+    renderAll();
+    showToast('Local data restored from Undo snapshot!');
+  };
+
+  const resetCloudBtn = el.querySelector('#setResetCloudBtn');
+  if (resetCloudBtn) resetCloudBtn.onclick = async () => {
+    if (!confirm('Reset your cloud progress? A cloud Undo snapshot will be saved automatically first.')) return;
+    try {
+      await saveLocalUndoSnapshot(state);
+      const fresh = await syncManager.resetCloudData(state);
+      state = mergeWithDefaults(fresh);
+      await saveLocalState(state);
+      renderAll();
+      showToast('Cloud data reset. Use "Undo Cloud Data" anytime to restore.');
+    } catch (err) { showToast(err.message); }
+  };
+
+  const undoCloudBtn = el.querySelector('#setUndoCloudBtn');
+  if (undoCloudBtn) undoCloudBtn.onclick = async () => {
+    try {
+      const restored = await syncManager.undoCloudData();
+      state = mergeWithDefaults(restored);
+      await saveLocalState(state);
+      renderAll();
+      showToast('Cloud data restored from Undo snapshot!');
+    } catch (err) { showToast(err.message); }
   };
 
   el.querySelector('#setSendFbBtn').onclick = async () => {
@@ -2374,20 +2878,27 @@ function renderSettings(el) {
 
   const delAccBtn = el.querySelector('#setDeleteAccountBtn');
   if (delAccBtn) delAccBtn.onclick = async () => {
-    const typed = prompt('WARNING: This permanently deletes your cloud and local SOPAN account.\nType DELETE to confirm:');
-    if (typed !== 'DELETE') return showToast('Account deletion cancelled.');
-    await syncManager.deleteAccountData();
-    clearLocalState();
+    const typed = prompt('Permanently delete your SOPAN account, Google Auth record, and all synced data?\nType DELETE to confirm:');
+    if (typed !== 'DELETE') return showToast('Deletion cancelled.');
+    delAccBtn.disabled = true;
+    delAccBtn.textContent = 'Deleting...';
+    const res = await syncManager.deleteAccountData();
+    clearLocalState(false);
+    if (!res.authDeleted) {
+      alert('Your SOPAN database records and local data were deleted. Deploy the included delete-account Edge Function in Supabase to also remove the Auth user record.');
+    }
     location.reload();
   };
 }
 
-// ================= CLEAN READ-ONLY GAME-LOBBY PROFILE SHOWCASE + CLICK-ONLY EDIT FORM =================
-function openProfileShowcase({ isMe = true, target = null } = {}) {
+// ================= PROFILE SHOWCASE (Levels + Elo + Rank + League + Coins + Inspectable User/Bot Statistics) =================
+function openProfileShowcase({ isMe = true, target = null, rankNum = null } = {}) {
   const modal = document.getElementById('profileModal');
   const body = document.getElementById('profileModalBody');
   modal.hidden = false;
+  let activeTab = 'overview'; // 'overview' | 'stats'
 
+  const myLvl = getLevelInfo(state.playerXp || 0);
   const p = isMe ? {
     name: state.profile.name || 'Aspirant',
     exam: state.profile.examName,
@@ -2395,6 +2906,9 @@ function openProfileShowcase({ isMe = true, target = null } = {}) {
     state: state.profile.state,
     district: state.profile.district,
     elo: state.xp,
+    coins: state.coins,
+    level: myLvl.level,
+    playerXp: myLvl.playerXp,
     studySec: getStudyTimeBreakdown().totalSec,
     streak: computeStreak(),
     chaptersDone: getActiveSyllabusChapters().filter((c) => getChapterStepState(c.id).completed).length,
@@ -2405,65 +2919,96 @@ function openProfileShowcase({ isMe = true, target = null } = {}) {
     title: state.store.equippedTitle || 'Initiate',
     bio: state.profile.bio || '',
     avatarPhoto: state.profile.avatarPhoto || '',
+    statsSummary: computePublicStatsSummary(state),
     isBot: false
   } : target;
 
   const lg = getLeagueInfo(p.elo);
+  const lvlInfo = getLevelInfo(p.playerXp || Math.pow(Math.max(0, (p.level || 1) - 1), 2) * 45);
   const crestObj = getCrestItem(p.crest);
+  const st = p.statsSummary || {};
 
-  body.innerHTML = `
-    <div class="lobby-showcase banner-${esc(p.banner || 'bn-1')}">
-      <div class="lobby-edit-corner">
-        ${isMe ? `
-          <button type="button" class="btn-icon" id="editProfileIconBtn" title="Edit Profile" aria-label="Edit Profile">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-          </button>
-        ` : ''}
-        <button type="button" class="btn-icon" id="closeShowcaseBtn" title="Close" aria-label="Close">✕</button>
-      </div>
-
-      <div class="lobby-header-row">
-        <div class="avatar-ring lg frame-${esc(p.frame || 'fr-1')}">${renderAvatarInner(p.avatarPhoto)}</div>
-        <div style="min-width:0;padding-right:64px">
-          <div class="row" style="gap:6px">
-            <h2 style="margin:0;font-size:20px">${esc(p.name)}</h2>
-            ${!isMe ? `<span class="badge ${p.isBot ? 'bot' : 'user'}">${p.isBot ? 'AI PACER' : 'USER'}</span>` : ''}
-          </div>
-          <div class="row mt-1" style="gap:6px">
-            <span class="badge green">${esc(p.title || 'Initiate')}</span>
-            <span class="badge mono">${esc(crestObj.code)} · ${esc(crestObj.name)}</span>
-          </div>
-          <div class="small muted mt-1">${esc(p.exam)}${p.attemptLabel ? ` · ${esc(p.attemptLabel)}` : ''}</div>
-          <div class="small muted">${esc(p.district)}, ${esc(p.state)}</div>
+  const drawModal = () => {
+    body.innerHTML = `
+      <div class="lobby-showcase banner-${esc(p.banner || 'bn-1')}">
+        <div class="lobby-edit-corner">
+          ${isMe ? `
+            <button type="button" class="btn-icon" id="editProfileIconBtn" title="Edit Profile" aria-label="Edit Profile">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+          ` : ''}
+          <button type="button" class="btn-icon" id="closeShowcaseBtn" title="Close" aria-label="Close">✕</button>
         </div>
-      </div>
 
-      ${p.bio ? `<p class="small mt-2 mb-0" style="color:var(--text)">${esc(p.bio)}</p>` : ''}
-    </div>
-
-    <div class="stat-card mb-2">
-      <div class="row space-between">
-        <div class="row" style="gap:10px">
-          <span class="league-crest-svg">${lg.svg}</span>
-          <div>
-            <strong>${esc(lg.name)}</strong>
-            <div class="small muted">${esc(lg.tier)}</div>
+        <div class="lobby-header-row">
+          <div class="avatar-ring lg frame-${esc(p.frame || 'fr-1')}">${renderAvatarInner(p.avatarPhoto)}</div>
+          <div style="min-width:0;padding-right:64px">
+            <div class="row" style="gap:6px">
+              <h2 style="margin:0;font-size:20px">${esc(p.name)}</h2>
+              <span class="badge sky mono">Lv. ${lvlInfo.level}</span>
+              ${!isMe ? `<span class="badge ${p.isBot ? 'bot' : 'user'}">${p.isBot ? 'AI PACER' : 'USER'}</span>` : ''}
+            </div>
+            <div class="row mt-1" style="gap:6px">
+              <span class="badge">${esc(p.title || 'Initiate')}</span>
+              <span class="badge mono">${esc(crestObj.code)} · ${esc(crestObj.name)}</span>
+              ${rankNum ? `<span class="badge sky-soft mono">Rank #${rankNum}</span>` : ''}
+            </div>
+            <div class="small muted mt-1">${esc(p.exam)}${p.attemptLabel ? ` · ${esc(p.attemptLabel)}` : ''}</div>
+            <div class="small muted">${esc(p.district)}, ${esc(p.state)}</div>
           </div>
         </div>
-        <div class="mono" style="color:var(--green);font-weight:800;font-size:18px">${p.elo.toLocaleString()} Elo</div>
+        ${p.bio ? `<p class="small mt-2 mb-0">${esc(p.bio)}</p>` : ''}
       </div>
-    </div>
 
-    <div class="grid-3">
-      <div class="stat-card"><div class="label">Study Time</div><div class="val" style="font-size:18px">${fmtHrs(p.studySec)}</div></div>
-      <div class="stat-card"><div class="label">Streak</div><div class="val" style="font-size:18px">${p.streak ?? 0}d</div></div>
-      <div class="stat-card"><div class="label">Chapters</div><div class="val" style="font-size:18px">${p.chaptersDone ?? '—'}${p.totalChapters ? `/${p.totalChapters}` : ''}</div></div>
-    </div>
-  `;
+      <div class="row mb-2" style="gap:6px">
+        <button type="button" class="btn btn-sm ${activeTab === 'overview' ? '' : 'btn-secondary'}" id="profTabOver">Profile Overview</button>
+        <button type="button" class="btn btn-sm ${activeTab === 'stats' ? '' : 'btn-secondary'}" id="profTabStats">Study Statistics</button>
+      </div>
 
-  body.querySelector('#closeShowcaseBtn').onclick = () => { modal.hidden = true; };
-  const editBtn = body.querySelector('#editProfileIconBtn');
-  if (editBtn) editBtn.onclick = () => { playSound('click'); openProfileEditor(); };
+      ${activeTab === 'overview' ? `
+        <div class="stat-card mb-2">
+          <div class="row space-between">
+            <div class="row" style="gap:10px">
+              <span class="league-crest-svg">${lg.svg}</span>
+              <div>
+                <strong>${esc(lg.name)}</strong>
+                <div class="small muted">${esc(lg.tier)} · Level ${lvlInfo.level}</div>
+              </div>
+            </div>
+            <div class="mono" style="color:var(--sky);font-weight:800;font-size:18px">${p.elo.toLocaleString()} Elo</div>
+          </div>
+          <div class="progress-bar mt-1"><span style="width:${lvlInfo.pct}%"></span></div>
+          <div class="small muted mt-1 mono">Level ${lvlInfo.level} Progress: ${lvlInfo.pct}% (${lvlInfo.needed} XP to Lv. ${lvlInfo.level + 1})</div>
+        </div>
+
+        <div class="grid-4">
+          <div class="stat-card"><div class="label">Study Time</div><div class="val" style="font-size:16px">${fmtHrs(p.studySec)}</div></div>
+          <div class="stat-card"><div class="label">Streak</div><div class="val" style="font-size:16px">${p.streak ?? 0}d</div></div>
+          <div class="stat-card"><div class="label">Chapters</div><div class="val" style="font-size:16px">${p.chaptersDone ?? '—'}${p.totalChapters ? `/${p.totalChapters}` : ''}</div></div>
+          <div class="stat-card"><div class="label">${isMe ? 'Coins' : 'Accuracy'}</div><div class="val" style="font-size:16px">${isMe ? p.coins.toLocaleString() : `${st.accuracy || 0}%`}</div></div>
+        </div>
+      ` : `
+        <div class="grid-3 mb-2">
+          <div class="stat-card"><div class="label">Total Questions</div><div class="val" style="font-size:18px">${(st.totalQ || 0).toLocaleString()}</div></div>
+          <div class="stat-card"><div class="label">Accuracy</div><div class="val" style="font-size:18px;color:var(--sky)">${st.accuracy || 0}%</div></div>
+          <div class="stat-card"><div class="label">Best Mock</div><div class="val" style="font-size:18px">${st.bestMock ?? '—'}</div><div class="sub">${st.mocksCount || 0} mocks</div></div>
+        </div>
+        <div class="grid-4">
+          <div class="stat-card"><div class="label">Lectures</div><div class="val" style="font-size:15px">${fmtHrs(st.lecSec || 0)}</div></div>
+          <div class="stat-card"><div class="label">Practice</div><div class="val" style="font-size:15px">${fmtHrs(st.pracSec || 0)}</div></div>
+          <div class="stat-card"><div class="label">Mocks</div><div class="val" style="font-size:15px">${fmtHrs(st.mockSec || 0)}</div></div>
+          <div class="stat-card"><div class="label">Focus</div><div class="val" style="font-size:15px">${fmtHrs(st.focusSec || 0)}</div></div>
+        </div>
+      `}
+    `;
+
+    body.querySelector('#closeShowcaseBtn').onclick = () => { modal.hidden = true; };
+    const editBtn = body.querySelector('#editProfileIconBtn');
+    if (editBtn) editBtn.onclick = () => { playSound('click'); openProfileEditor(); };
+    body.querySelector('#profTabOver').onclick = () => { playSound('click'); activeTab = 'overview'; drawModal(); };
+    body.querySelector('#profTabStats').onclick = () => { playSound('click'); activeTab = 'stats'; drawModal(); };
+  };
+  drawModal();
 }
 
 function openProfileEditor() {
@@ -2482,18 +3027,18 @@ function openProfileEditor() {
   const renderEdit = () => {
     body.innerHTML = `
       <div class="panel-header">
-        <h2>Edit Profile</h2>
+        <h2>Edit Profile & Study Defaults</h2>
         <button type="button" class="btn btn-secondary btn-sm" id="backToShowcaseBtn">← Back</button>
       </div>
 
       <div class="row mb-2" style="gap:14px">
         <div class="avatar-ring lg frame-${esc(state.store.equippedFrame || 'fr-1')}">${renderAvatarInner(tempPhoto)}</div>
-        <div>
+        <div style="flex:1">
           <div class="row" style="gap:8px">
-            <label class="btn btn-sm" style="cursor:pointer">Upload Photo<input type="file" id="profPhotoIn" accept="image/*" hidden /></label>
+            <label class="btn btn-sm" style="cursor:pointer">Add / Upload Photo<input type="file" id="profPhotoIn" accept="image/*" hidden /></label>
             ${tempPhoto ? '<button type="button" class="btn btn-secondary btn-sm" id="removePhotoBtn">Remove</button>' : ''}
           </div>
-          <div class="small muted mt-1">Only your uploaded photo is shown — no default emoji avatars.</div>
+          <div class="small muted mt-1">Auto-filled from Google when available, or upload your own photo anytime.</div>
         </div>
       </div>
 
@@ -2502,9 +3047,9 @@ function openProfileEditor() {
         <label class="field">Bio<input type="text" id="profBio" value="${esc(state.profile.bio || '')}" placeholder="Short target or status..." /></label>
       </div>
 
-      <label class="field mb-1">Target Exam
+      <label class="field mb-1">Target Exam (School/College → Entrances → SSC → CA)
         <select id="profExamSel">
-          ${EXAM_CATALOG.map((ex) => `<option value="${ex.id}" ${tempExamId === ex.id ? 'selected' : ''}>${esc(ex.name)}</option>`).join('')}
+          ${EXAM_CATALOG.map((ex) => `<option value="${ex.id}" ${tempExamId === ex.id ? 'selected' : ''}>${esc(ex.category)} · ${esc(ex.name)}</option>`).join('')}
         </select>
       </label>
 
@@ -2513,14 +3058,14 @@ function openProfileEditor() {
       </div>
 
       <div class="mb-1">
-        <span class="small muted">Candidate Stage (Click to Select):</span>
+        <span class="small muted">Candidate Stage:</span>
         <div class="preset-grid">
           ${STAGE_PRESETS.map((st) => `<button type="button" class="preset-chip ${tempStage === st ? 'active' : ''}" data-pick-stage="${esc(st)}">${esc(st)}</button>`).join('')}
         </div>
       </div>
 
       <div class="mb-1">
-        <span class="small muted">Attempt Session (Auto-sets Prep End & Exam Date):</span>
+        <span class="small muted">Attempt Session:</span>
         <div class="preset-grid">
           ${ATTEMPT_PRESETS.map((ap) => `<button type="button" class="preset-chip ${tempAttempt === ap.label ? 'active' : ''}" data-pick-att="${ap.id}">${esc(ap.label)}</button>`).join('')}
         </div>
@@ -2529,6 +3074,11 @@ function openProfileEditor() {
       <div class="grid-2 mb-1">
         <label class="field">Last Prep Date (Finish Syllabus)<input type="date" id="profPrepEnd" value="${esc(tempPrepEnd)}" /></label>
         <label class="field">Final Exam Date (After PYQ Sprint)<input type="date" id="profDate" value="${esc(tempExamDate)}" /></label>
+      </div>
+
+      <div class="grid-2 mb-1">
+        <label class="field">Practice Batch Size (Default Qs)<input type="number" id="profBatchIn" min="5" max="150" value="${state.settings.defaultBatchSize || 15}" /></label>
+        <label class="field">Practice Pace (Sec / Q)<input type="number" id="profPaceIn" min="20" max="600" value="${state.settings.defaultCountdownSec || 144}" /></label>
       </div>
 
       <div class="grid-2 mb-1">
@@ -2546,7 +3096,7 @@ function openProfileEditor() {
         </div>
       </label>
       <div class="row mb-2" style="gap:6px">
-        ${tempSubjects.map((s, i) => `<span class="badge green-soft">${esc(s)} <button type="button" data-rm-subj="${i}" style="background:none;border:none;color:inherit;cursor:pointer;padding:0 2px">✕</button></span>`).join('')}
+        ${tempSubjects.map((s, i) => `<span class="badge sky-soft">${esc(s)} <button type="button" data-rm-subj="${i}" style="background:none;border:none;color:inherit;cursor:pointer;padding:0 2px">✕</button></span>`).join('')}
       </div>
 
       <button type="button" class="btn btn-lg" id="saveProfBtn" style="width:100%">Save Profile</button>
@@ -2577,9 +3127,7 @@ function openProfileEditor() {
       if (ex?.defaultEnd) tempExamDate = ex.defaultEnd;
       renderEdit();
     };
-    body.querySelectorAll('[data-pick-stage]').forEach((b) => {
-      b.onclick = () => { playSound('click'); tempStage = b.dataset.pickStage; renderEdit(); };
-    });
+    body.querySelectorAll('[data-pick-stage]').forEach((b) => { b.onclick = () => { playSound('click'); tempStage = b.dataset.pickStage; renderEdit(); }; });
     body.querySelectorAll('[data-pick-att]').forEach((b) => {
       b.onclick = () => {
         playSound('click');
@@ -2590,7 +3138,6 @@ function openProfileEditor() {
     });
     body.querySelector('#profPrepEnd').onchange = (e) => { tempPrepEnd = e.target.value; };
     body.querySelector('#profDate').onchange = (e) => { tempExamDate = e.target.value; };
-
     body.querySelector('#addSubjBtn').onclick = () => {
       const v = body.querySelector('#subjSearchIn').value.trim();
       if (v && !tempSubjects.includes(v)) { tempSubjects.push(v); renderEdit(); }
@@ -2618,6 +3165,8 @@ function openProfileEditor() {
       state.profile.state = body.querySelector('#profState').value;
       state.profile.district = body.querySelector('#profDist').value.trim() || 'General';
       state.profile.subjects = tempSubjects.length ? tempSubjects : ['General'];
+      state.settings.defaultBatchSize = Math.max(5, Math.min(150, Number(body.querySelector('#profBatchIn').value) || 15));
+      state.settings.defaultCountdownSec = Math.max(20, Math.min(600, Number(body.querySelector('#profPaceIn').value) || 144));
       if (examChanged) state.profile.examPattern = buildDefaultExamPattern(tempExamId, state.profile.subjects);
       state.profile.onboarded = true;
       const chapters = getChapters();
@@ -2635,60 +3184,61 @@ function openProfileEditor() {
   renderEdit();
 }
 
-// ================= FIRST-TIME 3-STEP ONBOARDING (Sign In -> Profile Setup -> Starting Chapter Picker) =================
+// ================= FIRST-TIME 3-STEP ONBOARDING (Google Sign-In -> Name + Add Photo + Exam -> Starting Chapter) =================
 function openOnboarding() {
   const ov = document.getElementById('onboardingOverlay');
   if (state.profile.onboarded) { ov.hidden = true; return; }
   ov.hidden = false;
+  applyGoogleIdentityIfMissing();
   let step = syncManager.user ? 1 : 0;
-  if (syncManager.user && !state.profile.name) {
-    const gName = syncManager.user.user_metadata?.full_name || syncManager.user.user_metadata?.name || '';
-    if (gName) state.profile.name = gName;
-  }
   let draftExamId = state.profile.examId || 'jee-main';
   let draftStage = state.profile.stageLabel || 'Dropper';
   let draftAttempt = state.profile.attemptLabel || 'Jan 2027';
   let draftPrepEnd = state.profile.prepEndDate || '2027-01-10';
   let draftExamDate = state.profile.targetDate || '2027-01-20';
   let draftSubjects = [...(state.profile.subjects || ['Physics', 'Chemistry', 'Mathematics'])];
+  let draftPhoto = state.profile.avatarPhoto || '';
   let draftStartChId = 'p1-phy-units';
 
   const draw = () => {
     if (step === 0) {
       ov.innerHTML = `
         <div class="overlay-card" style="text-align:center">
-          <span class="badge green">WELCOME TO SOPAN</span>
-          <h2 style="font-size:24px;margin:12px 0 6px">Sign in to Sync Your Progress</h2>
-          <p class="small muted mb-2">Sign in with Google to automatically back up your chapters, Elo, Coins, and compete on the live leaderboard across devices.</p>
-
+          <img src="./icon-192.png" alt="SOPAN" width="60" height="60" style="border-radius:14px;margin-bottom:10px" />
+          <div><span class="badge sky-soft">WELCOME TO SOPAN</span></div>
+          <h2 style="font-size:24px;margin:10px 0 6px">Sign in to Sync Your Progress</h2>
+          <p class="small muted mb-2">Automatically imports your Google name & photo, syncs live across phone and laptop, and connects you to the leaderboard.</p>
           <button type="button" class="btn btn-lg mb-2" id="obGoogleBtn" style="width:100%">Sign in by Google</button>
           <button type="button" class="btn btn-secondary" id="obGuestBtn" style="width:100%">Continue as Guest (Local Device)</button>
         </div>
       `;
       ov.querySelector('#obGoogleBtn').onclick = async (e) => {
         const btn = e.currentTarget;
-        btn.disabled = true;
-        btn.textContent = 'Redirecting to Google...';
-        try {
-          await syncManager.signInWithGoogle();
-        } catch (err) {
-          btn.disabled = false;
-          btn.textContent = 'Sign in by Google';
-          showToast(err.message);
-        }
+        btn.disabled = true; btn.textContent = 'Redirecting to Google...';
+        try { await syncManager.signInWithGoogle(); }
+        catch (err) { btn.disabled = false; btn.textContent = 'Sign in by Google'; showToast(err.message); }
       };
       ov.querySelector('#obGuestBtn').onclick = () => { playSound('click'); step = 1; draw(); };
     } else if (step === 1) {
       ov.innerHTML = `
         <div class="overlay-card">
-          <span class="badge green">SOPAN SETUP · 1 OF 2</span>
+          <span class="badge sky">SOPAN SETUP · 1 OF 2</span>
           <h2 style="margin:10px 0 4px">Configure Your Exam Profile</h2>
-          <p class="small muted mb-2">Click your stage and attempt — dates & exam marking pattern align automatically.</p>
+          <p class="small muted mb-2">Enter your name, add a profile photo (optional), and select your exam.</p>
 
-          <label class="field mb-1">Your Name<input type="text" id="obName" value="${esc(state.profile.name)}" placeholder="e.g. Bichitra Das" /></label>
+          <div class="row mb-2" style="gap:12px">
+            <div class="avatar-ring lg frame-fr-1">${renderAvatarInner(draftPhoto)}</div>
+            <div style="flex:1">
+              <label class="field mb-1">Your Name<input type="text" id="obName" value="${esc(state.profile.name)}" placeholder="e.g. Bichitra Das" /></label>
+              <div class="row" style="gap:8px">
+                <label class="btn btn-secondary btn-sm" style="cursor:pointer">Add Photo<input type="file" id="obPhotoIn" accept="image/*" hidden /></label>
+                ${draftPhoto ? '<button type="button" class="btn btn-secondary btn-sm" id="obRmPhotoBtn">Remove</button>' : ''}
+              </div>
+            </div>
+          </div>
 
-          <label class="field mb-1">Target Exam
-            <select id="obExam">${EXAM_CATALOG.map((e) => `<option value="${e.id}" ${draftExamId === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
+          <label class="field mb-1">Target Exam (School/College → Entrances → SSC → CA)
+            <select id="obExam">${EXAM_CATALOG.map((e) => `<option value="${e.id}" ${draftExamId === e.id ? 'selected' : ''}>${esc(e.category)} · ${esc(e.name)}</option>`).join('')}</select>
           </label>
 
           <div id="obCustomWrap" class="mb-1" ${draftExamId === 'other' ? '' : 'hidden'}>
@@ -2728,22 +3278,38 @@ function openOnboarding() {
 
       const b0 = ov.querySelector('#obBack0Btn');
       if (b0) b0.onclick = () => { step = 0; draw(); };
+      ov.querySelector('#obPhotoIn').onchange = (e) => {
+        const f = e.target.files?.[0]; if (!f) return;
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas'); c.width = 180; c.height = 180;
+          const size = Math.min(img.width, img.height);
+          c.getContext('2d').drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, 180, 180);
+          draftPhoto = c.toDataURL('image/jpeg', 0.78);
+          state.profile.name = ov.querySelector('#obName').value;
+          draw();
+        };
+        img.src = URL.createObjectURL(f);
+      };
+      const rmBtn = ov.querySelector('#obRmPhotoBtn');
+      if (rmBtn) rmBtn.onclick = () => { draftPhoto = ''; state.profile.name = ov.querySelector('#obName').value; draw(); };
+
       ov.querySelector('#obExam').onchange = (e) => {
         draftExamId = e.target.value;
         const ex = getExamById(draftExamId);
         draftSubjects = [...ex.subjects];
         if (ex.defaultPrepEnd) draftPrepEnd = ex.defaultPrepEnd;
         if (ex.defaultEnd) draftExamDate = ex.defaultEnd;
+        state.profile.name = ov.querySelector('#obName').value;
         draw();
       };
-      ov.querySelectorAll('[data-ob-stage]').forEach((b) => {
-        b.onclick = () => { playSound('click'); draftStage = b.dataset.obStage; draw(); };
-      });
+      ov.querySelectorAll('[data-ob-stage]').forEach((b) => { b.onclick = () => { playSound('click'); draftStage = b.dataset.obStage; state.profile.name = ov.querySelector('#obName').value; draw(); }; });
       ov.querySelectorAll('[data-ob-att]').forEach((b) => {
         b.onclick = () => {
           playSound('click');
           const ap = ATTEMPT_PRESETS.find((x) => x.id === b.dataset.obAtt);
           if (ap) { draftAttempt = ap.label; draftPrepEnd = ap.prepEnd; draftExamDate = ap.examDate; }
+          state.profile.name = ov.querySelector('#obName').value;
           draw();
         };
       });
@@ -2753,6 +3319,7 @@ function openOnboarding() {
       ov.querySelector('#obNextBtn').onclick = () => {
         const ex = getExamById(draftExamId);
         state.profile.name = ov.querySelector('#obName').value.trim() || 'Aspirant';
+        state.profile.avatarPhoto = draftPhoto;
         state.profile.examId = draftExamId;
         state.profile.examName = draftExamId === 'other'
           ? (ov.querySelector('#obCustomName')?.value.trim() || 'Custom Exam')
@@ -2775,10 +3342,9 @@ function openOnboarding() {
       const chapters = getChapters().filter((c) => c.priority !== 'JEE Main Deleted');
       ov.innerHTML = `
         <div class="overlay-card">
-          <span class="badge green">SOPAN SETUP · 2 OF 2</span>
+          <span class="badge sky">SOPAN SETUP · 2 OF 2</span>
           <h2 style="margin:10px 0 4px">Which Chapter Do You Want to Start With?</h2>
-          <p class="small muted mb-2">Your selected chapter opens directly into the 7-step study pipeline (Read PYQs → Formulas → Lecture → Practice → Analyse → Error Log → Revision).</p>
-
+          <p class="small muted mb-2">Your selected chapter opens directly into the 7-step study pipeline.</p>
           <div style="max-height:310px;overflow-y:auto;margin-bottom:14px">
             ${chapters.slice(0, 30).map((c) => `
               <div class="chapter-row ${c.id === draftStartChId ? 'selected' : ''}" data-ob-ch="${c.id}">
@@ -2786,20 +3352,17 @@ function openOnboarding() {
                   <strong>${esc(c.name)}</strong>
                   <div class="small muted">${esc(c.subject)} · ${esc(c.priority)}</div>
                 </div>
-                <span class="badge ${c.id === draftStartChId ? 'green' : ''}">${c.id === draftStartChId ? 'Selected' : 'Pick'}</span>
+                <span class="badge ${c.id === draftStartChId ? 'sky' : ''}">${c.id === draftStartChId ? 'Selected' : 'Pick'}</span>
               </div>
             `).join('')}
           </div>
-
           <div class="row">
             <button type="button" class="btn btn-secondary" id="obBackBtn">← Back</button>
             <button type="button" class="btn btn-lg" id="obLaunchBtn" style="flex:1">Start Chapter Pipeline →</button>
           </div>
         </div>
       `;
-      ov.querySelectorAll('[data-ob-ch]').forEach((r) => {
-        r.onclick = () => { playSound('click'); draftStartChId = r.dataset.obCh; draw(); };
-      });
+      ov.querySelectorAll('[data-ob-ch]').forEach((r) => { r.onclick = () => { playSound('click'); draftStartChId = r.dataset.obCh; draw(); }; });
       ov.querySelector('#obBackBtn').onclick = () => { step = 1; draw(); };
       ov.querySelector('#obLaunchBtn').onclick = () => {
         state.profile.onboarded = true;
@@ -2815,10 +3378,9 @@ function openOnboarding() {
     }
   };
   onboardingAdvanceFn = (targetStep) => {
-    if (step < targetStep) {
-      step = targetStep;
-      draw();
-    }
+    applyGoogleIdentityIfMissing();
+    draftPhoto = state.profile.avatarPhoto || draftPhoto;
+    if (step < targetStep) { step = targetStep; draw(); }
   };
   draw();
 }
@@ -2854,7 +3416,9 @@ async function init() {
   document.getElementById('hudChapterBtn').onclick = () => setView('chapters');
   document.getElementById('hudCoinsBtn').onclick = () => setView('store');
   document.getElementById('hudXpBtn').onclick = () => setView('leagues');
-  document.getElementById('hudStreakBtn').onclick = () => showToast(`${computeStreak()}d Consistent Streak`);
+  document.getElementById('hudLevelBtn').onclick = () => { playSound('click'); openProfileShowcase({ isMe: true }); };
+  document.getElementById('hudStreakBtn').onclick = () => { playSound('click'); showWeeklyStreakPopover(); };
+
   document.getElementById('notifBellBtn').onclick = () => { playSound('click'); openNotifModal(); };
   document.getElementById('closeNotifBtn').onclick = () => { document.getElementById('notifModal').hidden = true; };
   document.getElementById('clearNotifBtn').onclick = () => { state.notifications = []; commitState(); openNotifModal(); };
@@ -2869,42 +3433,48 @@ async function init() {
   document.getElementById('hudSignInBtn').onclick = triggerGoogleLogin;
   document.getElementById('sidebarSettingsFooterBtn').onclick = () => setView('settings');
 
+  // Graceful In-App PWA Update Buttons
+  document.getElementById('pwaUpdateApplyBtn').onclick = () => {
+    if (window.__SOPAN_WAITING_SW) {
+      window.__SOPAN_WAITING_SW.postMessage({ type: 'SKIP_WAITING' });
+    } else {
+      location.reload();
+    }
+  };
+  document.getElementById('pwaUpdateDismissBtn').onclick = () => {
+    document.getElementById('pwaUpdateBanner').hidden = true;
+  };
+
   try {
     state = await loadLocalState();
+    applyTheme();
     syncAudioConfig();
+    restoreFocusTimerFromRuntime();
     state.streakMeta.lastOpenDate = todayKey();
     await saveLocalState(state);
 
-    // Default startup opens directly into Active Chapter ('workspace')
     const reqView = new URLSearchParams(window.location.search).get('view');
     const valid = ['workspace', 'dashboard', 'chapters', 'practice', 'revision', 'mocks', 'timer', 'leagues', 'store', 'stats', 'settings'];
     currentView = valid.includes(reqView) ? reqView : 'workspace';
 
     renderAll();
 
-    // If returning from Google OAuth, show clean loading card instead of flashing Sign-In again
     const isOAuthReturn = window.location.search.includes('code=') || window.location.hash.includes('access_token=');
     const ov = document.getElementById('onboardingOverlay');
     if (isOAuthReturn && ov) {
       ov.hidden = false;
-      ov.innerHTML = `<div class="overlay-card" style="text-align:center"><span class="badge green">GOOGLE SIGN-IN</span><h2 style="margin:12px 0 6px">Completing Sign-In...</h2><p class="small muted">Restoring your SOPAN profile and synced progress.</p></div>`;
+      ov.innerHTML = `<div class="overlay-card" style="text-align:center"><span class="badge sky">GOOGLE SIGN-IN</span><h2 style="margin:12px 0 6px">Completing Sign-In...</h2><p class="small muted">Restoring your SOPAN profile and synced progress.</p></div>`;
     }
 
-    // Initialize auth & cloud sync BEFORE checking onboarding so returning Google users never loop back to Sign In
     await Promise.race([
       syncManager.init(() => state, () => computeStreak()),
       new Promise((resolve) => setTimeout(resolve, isOAuthReturn ? 8000 : 3500))
     ]);
 
-    if (ov && isOAuthReturn && state.profile.onboarded) {
-      ov.hidden = true;
-    }
+    if (ov && isOAuthReturn && state.profile.onboarded) ov.hidden = true;
+    if (!state.profile.onboarded && !state.profile.name) openOnboarding();
+    else if (ov && !ov.hidden && state.profile.onboarded) ov.hidden = true;
 
-    if (!state.profile.onboarded && !state.profile.name) {
-      openOnboarding();
-    } else if (ov && !ov.hidden && state.profile.onboarded) {
-      ov.hidden = true;
-    }
     renderAll();
   } catch (err) {
     console.error('SOPAN boot error:', err);
@@ -2914,8 +3484,16 @@ async function init() {
 
   window.addEventListener('online', () => { syncManager.autoSync(state); showToast('Back online — syncing.'); });
   window.addEventListener('offline', () => { syncManager.setStatus('pending', 'Offline — saved locally'); });
+  window.addEventListener('focus', () => {
+    if (focusRunning) { syncFocusElapsedTicks(); requestScreenWakeLock(); }
+    if (syncManager.user && navigator.onLine) syncManager.autoSync(state, true);
+  });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && currentView === 'leagues') refreshOnlineLeaderboard();
+    if (!document.hidden) {
+      if (focusRunning) { syncFocusElapsedTicks(); requestScreenWakeLock(); }
+      if (syncManager.user && navigator.onLine) syncManager.autoSync(state, true);
+      if (currentView === 'leagues') refreshOnlineLeaderboard();
+    }
   });
 }
 

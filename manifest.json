@@ -14,7 +14,7 @@
   "orientation": "any",
   "lang": "en",
   "dir": "ltr",
-  "background_color": "#f6faff",
+  "background_color": "#f4f9ff",
   "theme_color": "#0284c7",
   "categories": [
     "education",
@@ -92,9 +92,9 @@
       ]
     },
     {
-      "name": "Mock Tests",
-      "short_name": "Mocks",
-      "url": "./index.html?view=mocks",
+      "name": "Focus Timer",
+      "short_name": "Timer",
+      "url": "./index.html?view=timer",
       "icons": [
         {
           "src": "icon-192.png",
@@ -104,9 +104,9 @@
       ]
     },
     {
-      "name": "Leagues",
-      "short_name": "Leagues",
-      "url": "./index.html?view=leagues",
+      "name": "Friends & Challenges",
+      "short_name": "Friends",
+      "url": "./index.html?view=social",
       "icons": [
         {
           "src": "icon-192.png",

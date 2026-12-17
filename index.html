@@ -13,13 +13,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=12" />
+  <link rel="stylesheet" href="./styles.css?v=14" />
 </head>
-<body>
+<body data-exam-theme="et-none">
   <div class="app-shell">
     <!-- Left Navigation Rail -->
     <aside class="sidebar" aria-label="Primary navigation">
-      <!-- Clean User Corner (Uploaded/Google Photo or Minimal Silhouette + Name + Level + Exam) -->
       <button type="button" class="profile-corner" id="sidebarProfileBtn" title="View Profile & Stats">
         <div class="avatar-ring frame-fr-1" id="hudAvatarWrap"></div>
         <div class="profile-meta">
@@ -33,12 +32,13 @@
         <button class="nav-btn" data-view="dashboard"><span class="nav-ic">⌂</span> Dashboard</button>
         <button class="nav-btn" data-view="chapters"><span class="nav-ic">▤</span> Chapter Map</button>
         <button class="nav-btn" data-view="practice"><span class="nav-ic">◈</span> Question Practice</button>
-        <button class="nav-btn" data-view="revision"><span class="nav-ic">↺</span> Revision</button>
+        <button class="nav-btn" data-view="revision"><span class="nav-ic">↺</span> Revision & Errors</button>
         <button class="nav-btn" data-view="mocks"><span class="nav-ic">◫</span> Mock Tests</button>
         <button class="nav-btn" data-view="timer"><span class="nav-ic">◷</span> Focus Timer</button>
         <button class="nav-btn" data-view="leagues"><span class="nav-ic">◆</span> Leagues</button>
+        <button class="nav-btn" data-view="social"><span class="nav-ic">◎</span> Friends & Co-op</button>
         <button class="nav-btn" data-view="store"><span class="nav-ic">◇</span> Store</button>
-        <button class="nav-btn" data-view="stats"><span class="nav-ic">▥</span> Overall Stats</button>
+        <button class="nav-btn" data-view="stats"><span class="nav-ic">▥</span> Detailed Stats</button>
         <button class="nav-btn" data-view="settings"><span class="nav-ic">⚙</span> Settings</button>
       </nav>
 
@@ -55,7 +55,7 @@
         <div class="hud-left">
           <button type="button" class="hud-chapter-pill" id="hudChapterBtn" title="Switch Active Chapter">
             <span class="pulse-dot"></span>
-            <span id="hudActiveChapter">Units and Measurements</span>
+            <span class="hud-ch-name" id="hudActiveChapter">Units and Measurements</span>
             <span class="hud-subj-tag" id="hudActiveSubject">PHY</span>
           </button>
         </div>
@@ -65,7 +65,6 @@
             <button type="button" class="hud-stat" id="hudStreakBtn" title="Click for Weekly Streak">
               <span class="hud-k">STRK</span><span id="hudStreakVal">0d</span>
             </button>
-            <!-- Weekly S M T W T F S Circle Popover (Gradual Smooth Opacity Fade) -->
             <div class="streak-week-popover" id="streakWeekPopover" aria-hidden="true"></div>
           </div>
           <button type="button" class="hud-stat" id="hudLevelBtn" title="Player Level & Profile">
@@ -97,20 +96,21 @@
   <nav class="mobile-nav" aria-label="Mobile navigation">
     <button class="active" data-view="workspace"><span class="m-ic">▸</span><span>Active</span></button>
     <button data-view="dashboard"><span class="m-ic">⌂</span><span>Home</span></button>
-    <button data-view="practice"><span class="m-ic">◈</span><span>Practice</span></button>
-    <button data-view="leagues"><span class="m-ic">◆</span><span>Leagues</span></button>
+    <button data-view="timer"><span class="m-ic">◷</span><span>Timer</span></button>
+    <button data-view="social"><span class="m-ic">◎</span><span>Friends</span></button>
     <button id="mobileMoreBtn"><span class="m-ic">☰</span><span>More</span></button>
   </nav>
 
   <div class="mobile-more-sheet" id="mobileMoreSheet" hidden>
     <button class="btn btn-secondary btn-sm" data-view="chapters">Chapter Map</button>
-    <button class="btn btn-secondary btn-sm" data-view="revision">Revision</button>
+    <button class="btn btn-secondary btn-sm" data-view="practice">Question Practice</button>
+    <button class="btn btn-secondary btn-sm" data-view="revision">Revision & Errors</button>
     <button class="btn btn-secondary btn-sm" data-view="mocks">Mock Tests</button>
-    <button class="btn btn-secondary btn-sm" data-view="timer">Focus Timer</button>
+    <button class="btn btn-secondary btn-sm" data-view="leagues">Leagues</button>
     <button class="btn btn-secondary btn-sm" data-view="store">Store</button>
-    <button class="btn btn-secondary btn-sm" data-view="stats">Overall Stats</button>
+    <button class="btn btn-secondary btn-sm" data-view="stats">Detailed Stats</button>
     <button class="btn btn-secondary btn-sm" data-view="settings">⚙ Settings</button>
-    <button class="btn btn-secondary btn-sm" id="mobileProfileBtn">My Profile</button>
+    <button class="btn btn-sm" id="mobileProfileBtn" style="grid-column:span 2">My Profile & Stats</button>
   </div>
 
   <!-- Graceful In-App PWA Update Prompt -->
@@ -122,21 +122,16 @@
     </div>
   </div>
 
-  <!-- First-Time Onboarding & Starting Chapter Picker Overlay -->
+  <!-- Overlays -->
   <div class="fullscreen-overlay" id="onboardingOverlay" hidden></div>
-
-  <!-- League Promotion / Level Up Celebration Overlay -->
   <div class="fullscreen-overlay" id="promotionOverlay" hidden></div>
-
-  <!-- 5-Minute Night Recall Overlay -->
   <div class="fullscreen-overlay" id="nightRecallOverlay" hidden></div>
 
-  <!-- Game-Lobby Profile Showcase (With User & AI Pacer Stats) / Edit Modal -->
+  <!-- Modals -->
   <div class="modal-backdrop" id="profileModal" hidden>
-    <div class="modal-card" id="profileModalBody" style="max-width:600px"></div>
+    <div class="modal-card" id="profileModalBody" style="max-width:640px"></div>
   </div>
 
-  <!-- Notifications Drawer Modal -->
   <div class="modal-backdrop" id="notifModal" hidden>
     <div class="modal-card">
       <div class="panel-header">
@@ -150,14 +145,17 @@
     </div>
   </div>
 
-  <!-- Custom Exam & Mock Pattern Modal -->
   <div class="modal-backdrop" id="patternModal" hidden>
     <div class="modal-card" id="patternModalBody" style="max-width:560px"></div>
   </div>
 
+  <div class="modal-backdrop" id="errorModal" hidden>
+    <div class="modal-card" id="errorModalBody" style="max-width:560px"></div>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
 
-  <!-- Graceful PWA Service Worker Update Handler & Blank-Screen Recovery Failsafe -->
+  <!-- Graceful PWA Service Worker Update Handler & Failsafe -->
   <script>
     window.__SOPAN_WAITING_SW = null;
     window.__SOPAN_BOOTED = false;
@@ -223,6 +221,6 @@
       }
     }, 4500);
   </script>
-  <script type="module" src="./app.js?v=12"></script>
+  <script type="module" src="./app.js?v=14"></script>
 </body>
 </html>

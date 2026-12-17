@@ -1,13 +1,13 @@
-const CACHE_NAME = 'sopan-pwa-v12';
+const CACHE_NAME = 'sopan-pwa-v14';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=12',
-  './data.js?v=12',
-  './audio.js?v=12',
-  './storage.js?v=12',
-  './sync.js?v=12',
-  './app.js?v=12',
+  './styles.css?v=14',
+  './data.js?v=14',
+  './audio.js?v=14',
+  './storage.js?v=14',
+  './sync.js?v=14',
+  './app.js?v=14',
   './manifest.json',
   './favicon.svg',
   './creator-bg.jpg',
@@ -21,8 +21,6 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME)
       .then((cache) => Promise.allSettled(ASSETS.map((url) => cache.add(url))))
   );
-  // Note: Do NOT force skipWaiting() blindly if an older client is active;
-  // wait for the graceful in-app "Update Now" banner to postMessage('SKIP_WAITING').
 });
 
 self.addEventListener('message', (event) => {
@@ -44,12 +42,15 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  // Never intercept third-party auth/API hosts or OAuth callback URLs (?code= / ?error=)
   if (
     url.hostname.includes('supabase.co') ||
     url.hostname.includes('youtube.com') ||
     url.hostname.includes('ytimg.com') ||
     url.hostname.includes('jsdelivr.net') ||
-    url.hostname.includes('googleusercontent.com')
+    url.hostname.includes('googleusercontent.com') ||
+    url.searchParams.has('code') ||
+    url.searchParams.has('error')
   ) {
     return;
   }

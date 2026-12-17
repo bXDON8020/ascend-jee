@@ -1,4 +1,4 @@
-// SOPAN v12 Rich Harmonic Audio & Particle Engine — Filtered Layered Synthesis + 8 Sound Packs
+// SOPAN v13 Rich Harmonic Audio & Particle Engine — Filtered Layered Synthesis + 8 Sound Packs
 
 let audioCtx = null;
 let soundEnabled = true;

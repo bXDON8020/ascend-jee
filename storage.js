@@ -1,27 +1,42 @@
-// SOPAN v12 Persistent Local Store (IndexedDB + localStorage + Legacy Migration + Undo Snapshots + 3-Way Offline Merge)
+// SOPAN v13 (Complete — Half 1 + Half 2) Persistent Local Store
+// Zero-Loss Migration, Permanent Store Ownership (8 Categories), Resume-Last-View,
+// User-Scoped 3-Way Offline Merge, Social/Quests Persistence, Local/Cloud Undo & Focus Runtime
 
-import { getStarterChaptersForExam, buildDefaultExamPattern } from './data.js?v=12';
+import { getStarterChaptersForExam, buildDefaultExamPattern } from './data.js?v=14';
 
 const DB_NAME = 'sopan_study_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv';
-const STATE_KEY = 'sopan_state_v12';
-const LOCAL_UNDO_KEY = 'sopan_local_undo_v12';
-const SYNC_BASE_KEY = 'sopan_sync_base_v12';
-const FOCUS_RUNTIME_KEY = 'sopan_focus_runtime_v12';
+const STATE_KEY = 'sopan_state_v13';
+const LOCAL_UNDO_KEY = 'sopan_local_undo_v13';
+const CLOUD_UNDO_FALLBACK_KEY = 'sopan_cloud_undo_v13';
+const SYNC_BASE_KEY = 'sopan_sync_base_v13';
+const LAST_UID_KEY = 'sopan_last_uid_v13';
+const FOCUS_RUNTIME_KEY = 'sopan_focus_runtime_v13';
+const LAST_VIEW_KEY = 'sopan_last_view_v13';
 
 function clone(val) {
   try { return structuredClone(val); }
   catch { return JSON.parse(JSON.stringify(val)); }
 }
 
+export function generateReferralCode(name = '') {
+  const clean = String(name || 'SPN').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4) || 'SPN';
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `SOPAN-${clean}${rand}`;
+}
+
 export function createFreshState() {
   return {
-    schemaVersion: 12,
+    schemaVersion: 14,
     appName: 'SOPAN',
     updatedAt: new Date().toISOString(),
+    lastView: 'workspace',
     profile: {
       name: '',
+      collegeName: '',
+      referralCode: generateReferralCode(''),
+      referredBy: '',
       avatarPhoto: '',
       examId: 'jee-main',
       examName: 'JEE Main',
@@ -37,7 +52,7 @@ export function createFreshState() {
       onboarded: false
     },
     xp: 500,        // Competitive Elo rating (scales to 15,000+ Legend 3)
-    playerXp: 0,    // Cumulative RPG Player Level XP (drives Level 1, 2, 3...)
+    playerXp: 0,    // Cumulative RPG Player Level XP
     coins: 100,
     awardedXpIds: {},
     customChapters: [],
@@ -50,16 +65,24 @@ export function createFreshState() {
       'p1-math-basic':    { steps: [true, true, true, true, true, true, true], completed: true, updatedAt: '2026-11-30T00:00:00.000Z' }
     },
     lectures: {},
-    lectureUndoLog: [], // [{ id, chapterId, secDelta, eloDelta, coinDelta, lvlXpDelta, prevHalf, prevFull, prevStep2, ts }]
+    lectureUndoLog: [],
     exercises: [],
     mistakes: [],
-    revisions: {},      // { [chId]: { nextDate, stability, difficulty, reps, lapses, lastReviewedAt, history: [] } }
+    revisions: {},
     mockTests: [],
     focusSessions: [],
-    bounties: {},
+    bounties: {},        // Daily quests per dateKey
+    weeklyQuests: {},    // Weekly quests per ISO weekKey
     dailyLogin: {
       lastClaimDate: '',
       dayCount: 0
+    },
+    social: {
+      friends: [],
+      challenges: [],
+      coopGoals: [],
+      referralsCount: 0,
+      claimedReferralBonuses: 0
     },
     activeBoosters: {
       coin2x: false,
@@ -71,10 +94,12 @@ export function createFreshState() {
     },
     notifications: [],
     store: {
-      owned: ['cr-1', 'bn-1', 'fr-1', 'tl-1', 'sd-1'],
-      equippedCrest: 'cr-1',
+      owned: ['et-1', 'bn-1', 'cs-1', 'fr-1', 'cr-1', 'tl-1', 'sd-1'],
+      equippedExamTheme: 'et-none',
       equippedBanner: 'bn-1',
+      equippedCardStyle: 'cs-1',
       equippedFrame: 'fr-1',
+      equippedCrest: 'cr-1',
       equippedTitle: 'Initiate',
       equippedSound: 'Crystal Glass'
     },
@@ -85,7 +110,7 @@ export function createFreshState() {
       comebackClaimedDate: ''
     },
     settings: {
-      theme: 'light', // Fresh White & Sky Blue primary theme ('light' | 'dark')
+      theme: 'light', // 'light' | 'dark' | 'obsidian' | 'mint' | 'indigo' | 'paper' | 'graphite'
       soundEnabled: true,
       defaultBatchSize: 15,
       defaultCountdownSec: 144
@@ -113,20 +138,30 @@ function openDB(name = DB_NAME) {
 }
 
 function sanitizeBanner(val) {
-  return (typeof val === 'string' && /^bn-(1[0-4]|[1-9])$/.test(val)) ? val : 'bn-1';
+  return (typeof val === 'string' && /^bn-(1[0-6]|[1-9])$/.test(val)) ? val : 'bn-1';
 }
 function sanitizeFrame(val) {
-  return (typeof val === 'string' && /^fr-(1[0-2]|[1-9])$/.test(val)) ? val : 'fr-1';
+  return (typeof val === 'string' && /^fr-(1[0-4]|[1-9])$/.test(val)) ? val : 'fr-1';
 }
 function sanitizeCrest(val) {
   return (typeof val === 'string' && /^cr-(1[0-4]|[1-9])$/.test(val)) ? val : 'cr-1';
+}
+function sanitizeCardStyle(val) {
+  return (typeof val === 'string' && /^cs-(10|[1-9])$/.test(val)) ? val : 'cs-1';
+}
+function sanitizeExamTheme(val) {
+  return (typeof val === 'string' && /^et-[a-z0-9]+$/.test(val)) ? val : 'et-none';
 }
 
 export function mergeWithDefaults(val = {}) {
   const base = createFreshState();
   const prof = { ...base.profile, ...(val.profile || {}) };
   if (!prof.name && prof.nickname && prof.nickname !== 'Aspirant') prof.name = prof.nickname;
+  if (!prof.referralCode) prof.referralCode = generateReferralCode(prof.name);
   if (typeof val.onboarded === 'boolean' && !val.profile?.onboarded) prof.onboarded = val.onboarded;
+  if (prof.state === 'Delhi') prof.state = 'Delhi (NCT)';
+  if (prof.state === 'Jammu & Kashmir') prof.state = 'Jammu and Kashmir';
+  if (prof.state === 'All India') prof.state = 'Tripura';
   if (!prof.prepEndDate && prof.targetDate) {
     const d = new Date(`${prof.targetDate}T00:00:00`);
     d.setDate(d.getDate() - 10);
@@ -143,12 +178,13 @@ export function mergeWithDefaults(val = {}) {
   stStore.equippedBanner = sanitizeBanner(stStore.equippedBanner);
   stStore.equippedFrame = sanitizeFrame(stStore.equippedFrame);
   stStore.equippedCrest = sanitizeCrest(stStore.equippedCrest);
-  if (!Array.isArray(stStore.owned)) stStore.owned = [...base.store.owned];
-  for (const freeId of base.store.owned) {
-    if (!stStore.owned.includes(freeId)) stStore.owned.push(freeId);
-  }
+  stStore.equippedCardStyle = sanitizeCardStyle(stStore.equippedCardStyle);
+  stStore.equippedExamTheme = sanitizeExamTheme(stStore.equippedExamTheme);
 
-  // Estimate initial playerXp for migrated users who already had activity/Elo
+  const ownedSet = new Set(Array.isArray(stStore.owned) ? stStore.owned : []);
+  for (const freeId of base.store.owned) ownedSet.add(freeId);
+  stStore.owned = [...ownedSet];
+
   let migratedPlayerXp = Number(val.playerXp);
   if (!Number.isFinite(migratedPlayerXp)) {
     const acts = Array.isArray(val.activityLog) ? val.activityLog.length : 0;
@@ -159,8 +195,9 @@ export function mergeWithDefaults(val = {}) {
   return {
     ...base,
     ...val,
-    schemaVersion: 12,
+    schemaVersion: 14,
     appName: 'SOPAN',
+    lastView: val.lastView || base.lastView,
     xp: Math.max(100, Number(val.xp ?? base.xp)),
     playerXp: Math.max(0, Math.floor(migratedPlayerXp)),
     coins: Math.max(0, Number(val.coins ?? base.coins)),
@@ -177,7 +214,15 @@ export function mergeWithDefaults(val = {}) {
     mockTests: Array.isArray(val.mockTests) ? val.mockTests : [],
     focusSessions: Array.isArray(val.focusSessions) ? val.focusSessions : [],
     bounties: { ...(val.bounties || {}) },
+    weeklyQuests: { ...(val.weeklyQuests || {}) },
     dailyLogin: { ...base.dailyLogin, ...(val.dailyLogin || {}) },
+    social: {
+      ...base.social,
+      ...(val.social || {}),
+      friends: Array.isArray(val.social?.friends) ? val.social.friends : [],
+      challenges: Array.isArray(val.social?.challenges) ? val.social.challenges : [],
+      coopGoals: Array.isArray(val.social?.coopGoals) ? val.social.coopGoals : []
+    },
     activeBoosters: { ...base.activeBoosters, ...(val.activeBoosters || {}) },
     notifications: Array.isArray(val.notifications) ? val.notifications : [],
     store: stStore,
@@ -210,9 +255,12 @@ function mergeArrayById(localArr = [], remoteArr = [], limit = 2000) {
       map.set(k, clone(item));
     } else {
       const existing = map.get(k);
-      // For mistakes, resolved wins over open; otherwise newer timestamp wins
       if (existing.status && item.status && existing.status !== item.status) {
-        map.set(k, existing.status === 'resolved' ? existing : clone(item));
+        if (existing.status === 'resolved' || item.status === 'resolved') {
+          map.set(k, existing.status === 'resolved' ? existing : clone(item));
+        } else {
+          map.set(k, tsOf(item) >= tsOf(existing) ? clone(item) : existing);
+        }
       } else if (tsOf(item) > tsOf(existing)) {
         map.set(k, clone(item));
       }
@@ -231,7 +279,6 @@ export function threeWayMergeState(baseRaw, localRaw, remoteRaw) {
   const remoteTs = new Date(remote.updatedAt || 0).getTime();
   const newer = remoteTs >= localTs ? remote : local;
 
-  // 1. Merge profile field-by-field against base
   const mergedProfile = { ...newer.profile };
   if (base?.profile) {
     for (const k of Object.keys(mergedProfile)) {
@@ -244,52 +291,36 @@ export function threeWayMergeState(baseRaw, localRaw, remoteRaw) {
   }
   if (!mergedProfile.name) mergedProfile.name = local.profile.name || remote.profile.name || '';
   if (!mergedProfile.avatarPhoto) mergedProfile.avatarPhoto = local.profile.avatarPhoto || remote.profile.avatarPhoto || '';
+  if (!mergedProfile.collegeName) mergedProfile.collegeName = local.profile.collegeName || remote.profile.collegeName || '';
   mergedProfile.onboarded = Boolean(local.profile.onboarded || remote.profile.onboarded);
 
-  // 2. Merge monotonic / delta-based numeric progress via 3-way diff against base
   let mergedXp, mergedPlayerXp, mergedCoins;
   if (base) {
-    const eloDeltaL = local.xp - base.xp;
-    const eloDeltaR = remote.xp - base.xp;
-    mergedXp = Math.max(100, base.xp + eloDeltaL + eloDeltaR);
-
-    const pxpDeltaL = Math.max(0, local.playerXp - base.playerXp);
-    const pxpDeltaR = Math.max(0, remote.playerXp - base.playerXp);
-    mergedPlayerXp = Math.max(local.playerXp, remote.playerXp, base.playerXp + pxpDeltaL + pxpDeltaR);
-
-    const coinDeltaL = local.coins - base.coins;
-    const coinDeltaR = remote.coins - base.coins;
-    mergedCoins = Math.max(0, base.coins + coinDeltaL + coinDeltaR);
+    mergedXp = Math.max(100, base.xp + (local.xp - base.xp) + (remote.xp - base.xp));
+    mergedPlayerXp = Math.max(local.playerXp, remote.playerXp, base.playerXp + Math.max(0, local.playerXp - base.playerXp) + Math.max(0, remote.playerXp - base.playerXp));
+    mergedCoins = Math.max(0, base.coins + (local.coins - base.coins) + (remote.coins - base.coins));
   } else {
     mergedXp = Math.max(local.xp, remote.xp);
     mergedPlayerXp = Math.max(local.playerXp, remote.playerXp);
     mergedCoins = Math.max(local.coins, remote.coins);
   }
 
-  // 3. Merge chapterSteps (union of completed steps per chapter)
   const mergedChapterSteps = {};
   const chIds = new Set([...Object.keys(local.chapterSteps), ...Object.keys(remote.chapterSteps)]);
   for (const cid of chIds) {
-    const ls = local.chapterSteps[cid];
-    const rs = remote.chapterSteps[cid];
+    const ls = local.chapterSteps[cid], rs = remote.chapterSteps[cid];
     if (!ls) mergedChapterSteps[cid] = clone(rs);
     else if (!rs) mergedChapterSteps[cid] = clone(ls);
     else {
       const steps = [0, 1, 2, 3, 4, 5, 6].map((i) => Boolean(ls.steps?.[i] || rs.steps?.[i]));
-      mergedChapterSteps[cid] = {
-        steps,
-        completed: Boolean(ls.completed || rs.completed),
-        updatedAt: tsOf(ls) >= tsOf(rs) ? ls.updatedAt : rs.updatedAt
-      };
+      mergedChapterSteps[cid] = { steps, completed: Boolean(ls.completed || rs.completed), updatedAt: tsOf(ls) >= tsOf(rs) ? ls.updatedAt : rs.updatedAt };
     }
   }
 
-  // 4. Merge lectures per chapter (preserve max watchedSec + newer metadata, unless explicit undo lowered it locally after base)
   const mergedLectures = {};
   const lecIds = new Set([...Object.keys(local.lectures), ...Object.keys(remote.lectures)]);
   for (const cid of lecIds) {
-    const ll = local.lectures[cid];
-    const rl = remote.lectures[cid];
+    const ll = local.lectures[cid], rl = remote.lectures[cid];
     if (!ll) mergedLectures[cid] = clone(rl);
     else if (!rl) mergedLectures[cid] = clone(ll);
     else {
@@ -303,49 +334,54 @@ export function threeWayMergeState(baseRaw, localRaw, remoteRaw) {
     }
   }
 
-  // 5. Merge FSRS revisions per chapter (take newer lastReviewedAt / longer history)
   const mergedRevisions = {};
   const revIds = new Set([...Object.keys(local.revisions), ...Object.keys(remote.revisions)]);
   for (const cid of revIds) {
-    const lr = local.revisions[cid];
-    const rr = remote.revisions[cid];
+    const lr = local.revisions[cid], rr = remote.revisions[cid];
     if (!lr) mergedRevisions[cid] = clone(rr);
     else if (!rr) mergedRevisions[cid] = clone(lr);
     else {
-      const lRevT = new Date(lr.lastReviewedAt || 0).getTime();
-      const rRevT = new Date(rr.lastReviewedAt || 0).getTime();
-      const win = lRevT >= rRevT ? clone(lr) : clone(rr);
+      const win = new Date(lr.lastReviewedAt || 0).getTime() >= new Date(rr.lastReviewedAt || 0).getTime() ? clone(lr) : clone(rr);
       win.history = mergeArrayById(lr.history || [], rr.history || [], 100);
       mergedRevisions[cid] = win;
     }
   }
 
-  // 6. Merge bounties per day
-  const mergedBounties = { ...clone(remote.bounties) };
-  for (const [dk, arr] of Object.entries(local.bounties || {})) {
-    if (!mergedBounties[dk]) mergedBounties[dk] = clone(arr);
-    else {
-      mergedBounties[dk] = arr.map((lb) => {
-        const rb = mergedBounties[dk].find((x) => x.id === lb.id);
-        return { ...lb, claimed: Boolean(lb.claimed || rb?.claimed) };
-      });
+  const mergeQuestMap = (locMap, remMap) => {
+    const out = { ...clone(remMap || {}) };
+    for (const [k, arr] of Object.entries(locMap || {})) {
+      if (!out[k]) out[k] = clone(arr);
+      else {
+        out[k] = arr.map((lb) => {
+          const rb = out[k].find((x) => x.id === lb.id);
+          return { ...lb, claimed: Boolean(lb.claimed || rb?.claimed) };
+        });
+      }
+    }
+    return out;
+  };
+
+  // PERMANENT Store Ownership Union + 3-way equipped slot resolution
+  const ownedSet = new Set([
+    ...(base?.store?.owned || []),
+    ...(local.store.owned || []),
+    ...(remote.store.owned || [])
+  ]);
+  const mergedStore = { ...clone(newer.store), owned: [...ownedSet] };
+  if (base?.store) {
+    for (const slot of ['equippedExamTheme', 'equippedBanner', 'equippedCardStyle', 'equippedFrame', 'equippedCrest', 'equippedTitle', 'equippedSound']) {
+      if (local.store[slot] !== base.store[slot] && remote.store[slot] === base.store[slot]) mergedStore[slot] = local.store[slot];
+      else if (remote.store[slot] !== base.store[slot] && local.store[slot] === base.store[slot]) mergedStore[slot] = remote.store[slot];
     }
   }
 
-  // 7. Merge store ownership (union of owned items, newer equipped selections)
-  const ownedSet = new Set([...(local.store.owned || []), ...(remote.store.owned || [])]);
-  const mergedStore = { ...clone(newer.store), owned: [...ownedSet] };
-
-  // 8. Merge dailyLogin & streakMeta
   const mergedDailyLogin = (local.dailyLogin.lastClaimDate || '') >= (remote.dailyLogin.lastClaimDate || '')
     ? clone(local.dailyLogin) : clone(remote.dailyLogin);
-  const mergedClaimedMs = [...new Set([
-    ...(local.streakMeta.claimedMilestones || []),
-    ...(remote.streakMeta.claimedMilestones || [])
-  ])];
+  const mergedClaimedMs = [...new Set([...(local.streakMeta.claimedMilestones || []), ...(remote.streakMeta.claimedMilestones || [])])];
 
   return mergeWithDefaults({
     ...newer,
+    lastView: local.lastView || newer.lastView,
     updatedAt: new Date(Math.max(localTs, remoteTs, Date.now())).toISOString(),
     profile: mergedProfile,
     xp: mergedXp,
@@ -363,15 +399,20 @@ export function threeWayMergeState(baseRaw, localRaw, remoteRaw) {
     revisions: mergedRevisions,
     mockTests: mergeArrayById(local.mockTests, remote.mockTests, 500),
     focusSessions: mergeArrayById(local.focusSessions, remote.focusSessions, 1500),
-    bounties: mergedBounties,
+    bounties: mergeQuestMap(local.bounties, remote.bounties),
+    weeklyQuests: mergeQuestMap(local.weeklyQuests, remote.weeklyQuests),
     dailyLogin: mergedDailyLogin,
+    social: {
+      friends: mergeArrayById(local.social.friends, remote.social.friends, 300),
+      challenges: mergeArrayById(local.social.challenges, remote.social.challenges, 200),
+      coopGoals: mergeArrayById(local.social.coopGoals, remote.social.coopGoals, 100),
+      referralsCount: Math.max(local.social.referralsCount || 0, remote.social.referralsCount || 0),
+      claimedReferralBonuses: Math.max(local.social.claimedReferralBonuses || 0, remote.social.claimedReferralBonuses || 0)
+    },
     notifications: mergeArrayById(local.notifications, remote.notifications, 40),
     store: mergedStore,
     activityLog: mergeArrayById(local.activityLog, remote.activityLog, 1500),
-    streakMeta: {
-      ...newer.streakMeta,
-      claimedMilestones: mergedClaimedMs
-    },
+    streakMeta: { ...newer.streakMeta, claimedMilestones: mergedClaimedMs },
     settings: { ...remote.settings, ...local.settings }
   });
 }
@@ -385,9 +426,7 @@ async function readIdbKey(dbName, key) {
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => resolve(null);
     });
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 async function writeIdbKey(key, value) {
@@ -395,7 +434,8 @@ async function writeIdbKey(key, value) {
     const db = await openDB(DB_NAME);
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(value, key);
+      if (value === null) tx.objectStore(STORE_NAME).delete(key);
+      else tx.objectStore(STORE_NAME).put(value, key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -403,16 +443,20 @@ async function writeIdbKey(key, value) {
 }
 
 export async function loadLocalState() {
-  const v12 = await readIdbKey(DB_NAME, STATE_KEY);
-  if (v12 && typeof v12 === 'object') return mergeWithDefaults(v12);
+  let lsState = null;
+  try { const raw = localStorage.getItem(STATE_KEY); if (raw) lsState = JSON.parse(raw); } catch {}
+  const idbState = await readIdbKey(DB_NAME, STATE_KEY);
 
-  try {
-    const raw = localStorage.getItem(STATE_KEY);
-    if (raw) return mergeWithDefaults(JSON.parse(raw));
-  } catch {}
+  if (lsState && idbState) {
+    const lsT = new Date(lsState.updatedAt || 0).getTime();
+    const idbT = new Date(idbState.updatedAt || 0).getTime();
+    return mergeWithDefaults(lsT >= idbT ? lsState : idbState);
+  }
+  if (idbState && typeof idbState === 'object') return mergeWithDefaults(idbState);
+  if (lsState && typeof lsState === 'object') return mergeWithDefaults(lsState);
 
-  // Seamless zero-loss migration from every previous SOPAN / ASCEND version
   for (const [db, key] of [
+    ['sopan_study_db', 'sopan_state_v12'],
     ['sopan_study_db', 'sopan_state_v10'],
     ['sopan_study_db', 'sopan_state_v9'],
     ['sopan_study_db', 'sopan_state_v8'],
@@ -421,55 +465,69 @@ export async function loadLocalState() {
   ]) {
     const legacy = await readIdbKey(db, key);
     if (legacy && typeof legacy === 'object') return mergeWithDefaults(legacy);
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw) return mergeWithDefaults(JSON.parse(raw));
-    } catch {}
+    try { const raw = localStorage.getItem(key); if (raw) return mergeWithDefaults(JSON.parse(raw)); } catch {}
   }
   return createFreshState();
 }
 
 export async function saveLocalState(state) {
   state.updatedAt = new Date().toISOString();
-  await writeIdbKey(STATE_KEY, state);
   try { localStorage.setItem(STATE_KEY, JSON.stringify(state)); } catch {}
+  await writeIdbKey(STATE_KEY, state);
 }
 
-// Local Undo Snapshot (preserves user data before local reset or overwrite)
+export function saveLastView(view) { try { localStorage.setItem(LAST_VIEW_KEY, String(view || 'workspace')); } catch {} }
+export function loadLastView() { try { return localStorage.getItem(LAST_VIEW_KEY) || ''; } catch { return ''; } }
+
+export function getLastSignedInUid() { try { return localStorage.getItem(LAST_UID_KEY) || ''; } catch { return ''; } }
+export function setLastSignedInUid(uidStr) {
+  try { if (!uidStr) localStorage.removeItem(LAST_UID_KEY); else localStorage.setItem(LAST_UID_KEY, String(uidStr)); } catch {}
+}
+
 export async function saveLocalUndoSnapshot(state) {
   const snap = clone(state);
-  await writeIdbKey(LOCAL_UNDO_KEY, snap);
   try { localStorage.setItem(LOCAL_UNDO_KEY, JSON.stringify(snap)); } catch {}
+  await writeIdbKey(LOCAL_UNDO_KEY, snap);
 }
-
 export async function loadLocalUndoSnapshot() {
   const idb = await readIdbKey(DB_NAME, LOCAL_UNDO_KEY);
   if (idb && typeof idb === 'object') return mergeWithDefaults(idb);
-  try {
-    const raw = localStorage.getItem(LOCAL_UNDO_KEY);
-    if (raw) return mergeWithDefaults(JSON.parse(raw));
-  } catch {}
+  try { const raw = localStorage.getItem(LOCAL_UNDO_KEY); if (raw) return mergeWithDefaults(JSON.parse(raw)); } catch {}
   return null;
 }
 
-// Base Sync Snapshot for 3-Way Offline Conflict Merging
-export async function saveSyncBaseSnapshot(state) {
+export async function saveCloudUndoFallback(state) {
   const snap = clone(state);
-  await writeIdbKey(SYNC_BASE_KEY, snap);
-  try { localStorage.setItem(SYNC_BASE_KEY, JSON.stringify(snap)); } catch {}
+  try { localStorage.setItem(CLOUD_UNDO_FALLBACK_KEY, JSON.stringify(snap)); } catch {}
+  await writeIdbKey(CLOUD_UNDO_FALLBACK_KEY, snap);
 }
-
-export async function loadSyncBaseSnapshot() {
-  const idb = await readIdbKey(DB_NAME, SYNC_BASE_KEY);
-  if (idb && typeof idb === 'object') return idb;
-  try {
-    const raw = localStorage.getItem(SYNC_BASE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
+export async function loadCloudUndoFallback() {
+  const idb = await readIdbKey(DB_NAME, CLOUD_UNDO_FALLBACK_KEY);
+  if (idb && typeof idb === 'object') return mergeWithDefaults(idb);
+  try { const raw = localStorage.getItem(CLOUD_UNDO_FALLBACK_KEY); if (raw) return mergeWithDefaults(JSON.parse(raw)); } catch {}
   return null;
 }
 
-// Persistent Focus Timer Runtime (survives screen lock / sleep / tab suspend!)
+export async function saveSyncBaseSnapshot(state, userId = '') {
+  const payload = { userId: String(userId || ''), data: clone(state) };
+  try { localStorage.setItem(SYNC_BASE_KEY, JSON.stringify(payload)); } catch {}
+  await writeIdbKey(SYNC_BASE_KEY, payload);
+}
+export async function loadSyncBaseSnapshot(expectedUserId = '') {
+  let obj = await readIdbKey(DB_NAME, SYNC_BASE_KEY);
+  if (!obj) { try { const raw = localStorage.getItem(SYNC_BASE_KEY); if (raw) obj = JSON.parse(raw); } catch {} }
+  if (!obj) return null;
+  if (obj.data && typeof obj.userId === 'string') {
+    if (expectedUserId && obj.userId && obj.userId !== expectedUserId) return null;
+    return obj.data;
+  }
+  return obj;
+}
+export async function clearSyncBaseSnapshot() {
+  try { localStorage.removeItem(SYNC_BASE_KEY); } catch {}
+  await writeIdbKey(SYNC_BASE_KEY, null);
+}
+
 export function saveFocusRuntime(obj) {
   try {
     if (!obj) localStorage.removeItem(FOCUS_RUNTIME_KEY);
@@ -477,22 +535,26 @@ export function saveFocusRuntime(obj) {
   } catch {}
 }
 export function loadFocusRuntime() {
-  try {
-    const raw = localStorage.getItem(FOCUS_RUNTIME_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
+  try { const raw = localStorage.getItem(FOCUS_RUNTIME_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
 }
 
-export function clearLocalState(keepUndo = false) {
+export async function clearLocalState(keepUndo = false) {
   try {
-    ['sopan_state_v12', 'sopan_state_v10', 'sopan_state_v9', 'sopan_state_v8', 'sopan_state_v1', 'ascend_state_v1', SYNC_BASE_KEY, FOCUS_RUNTIME_KEY]
+    ['sopan_state_v13', 'sopan_state_v12', 'sopan_state_v10', 'sopan_state_v9', 'sopan_state_v8', 'sopan_state_v1', 'ascend_state_v1', SYNC_BASE_KEY, FOCUS_RUNTIME_KEY, LAST_VIEW_KEY]
       .forEach((k) => localStorage.removeItem(k));
-    if (!keepUndo) localStorage.removeItem(LOCAL_UNDO_KEY);
+    if (!keepUndo) {
+      localStorage.removeItem(LOCAL_UNDO_KEY);
+      localStorage.removeItem(CLOUD_UNDO_FALLBACK_KEY);
+      localStorage.removeItem(LAST_UID_KEY);
+    }
   } catch {}
   if (!keepUndo) {
-    try { indexedDB.deleteDatabase(DB_NAME); } catch {}
-    try { indexedDB.deleteDatabase('ascend_jee_db'); } catch {}
+    await Promise.all([
+      new Promise((res) => { try { const r = indexedDB.deleteDatabase(DB_NAME); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch { res(); } }),
+      new Promise((res) => { try { const r = indexedDB.deleteDatabase('ascend_jee_db'); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch { res(); } })
+    ]);
   } else {
-    writeIdbKey(STATE_KEY, null);
+    await writeIdbKey(STATE_KEY, null);
+    await writeIdbKey(SYNC_BASE_KEY, null);
   }
 }
